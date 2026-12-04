@@ -2,7 +2,7 @@
 
 ## 1. Product Vision
 
-This project is a **mobile workout management application**, developed in **React Native**, with backend in **ASP.NET (Web API)**.
+This project is a **mobile workout management application**, developed in **React Native**, with backend in **Go (REST API)**.
 
 The application allows the user to:
 
@@ -208,9 +208,10 @@ Based on:
 
 ### Backend
 
-* ASP.NET Web API
-* Authentication
-* Data persistence
+* Go REST API (standard library `net/http`)
+* Authentication (JWT)
+* Data persistence (SQLite)
+* AI agents served through Ollama (via langchaingo)
 
 ### Important data for AI
 
