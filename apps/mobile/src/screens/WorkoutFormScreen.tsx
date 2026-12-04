@@ -20,6 +20,7 @@ import { useApp } from "../context/AppContext";
 import {
   Button,
   Input,
+  Select,
   DaySelector,
   GoalSelector,
   ExerciseCard,
@@ -33,6 +34,8 @@ import {
   WorkoutGoal,
   MuscleGroup,
   MUSCLE_GROUPS,
+  EXERCISES_BY_MUSCLE_GROUP,
+  OTHER_EXERCISE_OPTION,
 } from "../types";
 
 type WorkoutFormScreenNavigationProp = NativeStackNavigationProp<
@@ -66,7 +69,9 @@ export const WorkoutFormScreen: React.FC = () => {
   // Exercise modal state
   const [showExerciseModal, setShowExerciseModal] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
-  const [exerciseName, setExerciseName] = useState("");
+  // Selected list item or OTHER_EXERCISE_OPTION; the saved name is derived on save
+  const [exerciseOption, setExerciseOption] = useState<string | null>(null);
+  const [customExerciseName, setCustomExerciseName] = useState("");
   const [exerciseMuscleGroup, setExerciseMuscleGroup] =
     useState<MuscleGroup>("chest");
   const [exerciseSets, setExerciseSets] = useState("3");
@@ -86,7 +91,13 @@ export const WorkoutFormScreen: React.FC = () => {
   const openExerciseModal = (exercise?: Exercise) => {
     if (exercise) {
       setEditingExercise(exercise);
-      setExerciseName(exercise.name);
+      if (EXERCISES_BY_MUSCLE_GROUP[exercise.muscleGroup].includes(exercise.name)) {
+        setExerciseOption(exercise.name);
+        setCustomExerciseName("");
+      } else {
+        setExerciseOption(OTHER_EXERCISE_OPTION);
+        setCustomExerciseName(exercise.name);
+      }
       setExerciseMuscleGroup(exercise.muscleGroup);
       setExerciseSets(String(exercise.sets));
       setExerciseReps(String(exercise.reps));
@@ -97,7 +108,8 @@ export const WorkoutFormScreen: React.FC = () => {
       setExerciseNotes(exercise.notes || "");
     } else {
       setEditingExercise(null);
-      setExerciseName("");
+      setExerciseOption(null);
+      setCustomExerciseName("");
       setExerciseMuscleGroup("chest");
       setExerciseSets("3");
       setExerciseReps("12");
@@ -108,15 +120,29 @@ export const WorkoutFormScreen: React.FC = () => {
     setShowExerciseModal(true);
   };
 
+  const handleChangeMuscleGroup = (group: MuscleGroup) => {
+    if (group === exerciseMuscleGroup) return;
+    setExerciseMuscleGroup(group);
+    setExerciseOption(null);
+    setCustomExerciseName("");
+  };
+
   const handleSaveExercise = () => {
-    if (!exerciseName.trim()) {
+    if (!exerciseOption) {
+      Alert.alert("Erro", "Selecione o exercício");
+      return;
+    }
+
+    const isOther = exerciseOption === OTHER_EXERCISE_OPTION;
+    const exerciseName = isOther ? customExerciseName.trim() : exerciseOption;
+    if (!exerciseName) {
       Alert.alert("Erro", "Digite o nome do exercício");
       return;
     }
 
     const exerciseData: Exercise = {
       id: editingExercise?.id || generateId(),
-      name: exerciseName.trim(),
+      name: exerciseName,
       muscleGroup: exerciseMuscleGroup,
       sets: parseInt(exerciseSets) || 3,
       reps: parseInt(exerciseReps) || 12,
@@ -332,14 +358,6 @@ export const WorkoutFormScreen: React.FC = () => {
             style={styles.modalContent}
             contentContainerStyle={styles.modalContentContainer}
           >
-            <Input
-              label="Nome do Exercício"
-              placeholder="Ex: Supino Reto"
-              value={exerciseName}
-              onChangeText={setExerciseName}
-              required
-            />
-
             <Text style={styles.inputLabel}>Grupo Muscular *</Text>
             <ScrollView
               horizontal
@@ -349,7 +367,7 @@ export const WorkoutFormScreen: React.FC = () => {
               {MUSCLE_GROUPS.map((group) => (
                 <TouchableOpacity
                   key={group.key}
-                  onPress={() => setExerciseMuscleGroup(group.key)}
+                  onPress={() => handleChangeMuscleGroup(group.key)}
                   style={[
                     styles.muscleGroupChip,
                     exerciseMuscleGroup === group.key && {
@@ -369,6 +387,28 @@ export const WorkoutFormScreen: React.FC = () => {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+
+            <Select
+              label="Nome do Exercício"
+              placeholder="Selecione o exercício"
+              options={[
+                ...EXERCISES_BY_MUSCLE_GROUP[exerciseMuscleGroup],
+                OTHER_EXERCISE_OPTION,
+              ]}
+              value={exerciseOption}
+              onChange={setExerciseOption}
+              required
+            />
+
+            {exerciseOption === OTHER_EXERCISE_OPTION && (
+              <Input
+                label="Qual exercício?"
+                placeholder="Digite o nome do exercício"
+                value={customExerciseName}
+                onChangeText={setCustomExerciseName}
+                required
+              />
+            )}
 
             <View style={styles.row}>
               <View style={styles.halfWidth}>

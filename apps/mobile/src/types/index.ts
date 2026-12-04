@@ -67,6 +67,8 @@ export const MUSCLE_GROUPS: {
   { key: "cardio", label: "Cardio", color: "#FFB347" },
 ];
 
+export { EXERCISES_BY_MUSCLE_GROUP, OTHER_EXERCISE_OPTION } from "./exercises";
+
 // Exercício individual
 export interface Exercise {
   id: string;

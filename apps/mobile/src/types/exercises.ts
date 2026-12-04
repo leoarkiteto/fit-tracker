@@ -1,0 +1,91 @@
+import type { MuscleGroup } from "./index";
+
+// Opção para exercícios fora da lista
+export const OTHER_EXERCISE_OPTION = "Outros";
+
+// Exercícios comuns por grupo muscular (sem "Outros")
+export const EXERCISES_BY_MUSCLE_GROUP: Record<MuscleGroup, string[]> = {
+  chest: [
+    "Supino Reto",
+    "Supino Inclinado",
+    "Supino Declinado",
+    "Supino com Halteres",
+    "Crucifixo",
+    "Crossover",
+    "Peck Deck",
+    "Flexão de Braço",
+  ],
+  back: [
+    "Puxada Frontal",
+    "Barra Fixa",
+    "Remada Curvada",
+    "Remada Baixa",
+    "Remada Unilateral",
+    "Pulldown",
+    "Levantamento Terra",
+    "Pullover",
+  ],
+  shoulders: [
+    "Desenvolvimento com Halteres",
+    "Desenvolvimento com Barra",
+    "Elevação Lateral",
+    "Elevação Frontal",
+    "Crucifixo Inverso",
+    "Remada Alta",
+    "Encolhimento",
+  ],
+  biceps: [
+    "Rosca Direta",
+    "Rosca Alternada",
+    "Rosca Martelo",
+    "Rosca Scott",
+    "Rosca Concentrada",
+    "Rosca no Cabo",
+  ],
+  triceps: [
+    "Tríceps Pulley",
+    "Tríceps Corda",
+    "Tríceps Testa",
+    "Tríceps Francês",
+    "Mergulho",
+    "Tríceps Coice",
+    "Supino Fechado",
+  ],
+  legs: [
+    "Agachamento Livre",
+    "Leg Press",
+    "Cadeira Extensora",
+    "Mesa Flexora",
+    "Afundo",
+    "Agachamento Búlgaro",
+    "Stiff",
+    "Panturrilha em Pé",
+    "Panturrilha Sentado",
+  ],
+  glutes: [
+    "Elevação Pélvica",
+    "Glúteo na Polia",
+    "Cadeira Abdutora",
+    "Agachamento Sumô",
+    "Ponte de Glúteo",
+    "Coice no Solo",
+  ],
+  abs: [
+    "Abdominal Supra",
+    "Abdominal Infra",
+    "Prancha",
+    "Prancha Lateral",
+    "Abdominal Oblíquo",
+    "Abdominal na Polia",
+    "Elevação de Pernas",
+  ],
+  cardio: [
+    "Esteira",
+    "Bicicleta Ergométrica",
+    "Elíptico",
+    "Remo Ergométrico",
+    "Pular Corda",
+    "Escada",
+    "Burpee",
+  ],
+};
