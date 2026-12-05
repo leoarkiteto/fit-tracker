@@ -40,6 +40,11 @@ func TestGetStats_ComputesMinutesFromSeconds(t *testing.T) {
 		repo.RequestedSince.After(wanted.Add(time.Second)) {
 		t.Errorf("RequestedSince = %v, want about %v", repo.RequestedSince, wanted)
 	}
+	// The window is in UTC, like the stored completed_at. time.Now() carries
+	// time.Local even when the zone is UTC, so this also fails on a UTC machine.
+	if repo.RequestedSince.Location() != time.UTC {
+		t.Errorf("RequestedSince location = %v, want UTC", repo.RequestedSince.Location())
+	}
 }
 
 func TestGetStats_ZeroForEmptyHistory(t *testing.T) {

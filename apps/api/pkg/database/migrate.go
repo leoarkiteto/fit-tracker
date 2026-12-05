@@ -29,6 +29,11 @@ var migrations = []migrationStep{
 		tables:  []string{"CompletedWorkouts", "CompletedWorkoutExercises", "CompletedWorkoutSets"},
 		apply:   stepCompletedWorkoutsSnapshot,
 	},
+	{
+		version: 2,
+		tables:  []string{"CompletedWorkoutExercises", "LoadSuggestions"},
+		apply:   stepLoadProgression,
+	},
 }
 
 // migrate applies every step above the database's PRAGMA user_version. Each
@@ -126,6 +131,47 @@ func checkForeignKeys(ctx context.Context, tx *sql.Tx, table string) error {
 		return fmt.Errorf("foreign key violation in %s (rowid %d) referencing %s", child, rowid.Int64, parent)
 	}
 	return rows.Err()
+}
+
+// stepLoadProgression adds the effort and planned set count to executed
+// exercises (NULL for executions recorded before this step) and creates
+// LoadSuggestions, the progressive-overload suggestions of a Treino exercise.
+// At most one suggestion per exercise is pending (partial unique index).
+// completed_workout_id cascades only when a profile is deleted: executions are
+// never deleted otherwise (ADR 0003). The Workouts cascade removes a Treino's
+// suggestions with it.
+func stepLoadProgression(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `
+		ALTER TABLE CompletedWorkoutExercises
+			ADD COLUMN effort TEXT CHECK (effort IN ('easy', 'moderate', 'hard'));
+		ALTER TABLE CompletedWorkoutExercises ADD COLUMN planned_sets INTEGER`); err != nil {
+		return fmt.Errorf("alter CompletedWorkoutExercises: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		CREATE TABLE LoadSuggestions (
+			id TEXT PRIMARY KEY,
+			user_profile_id TEXT NOT NULL REFERENCES UserProfiles(id),
+			workout_id TEXT NOT NULL REFERENCES Workouts(id) ON DELETE CASCADE,
+			exercise_id TEXT NOT NULL,
+			completed_workout_id TEXT NOT NULL REFERENCES CompletedWorkouts(id) ON DELETE CASCADE,
+			direction TEXT NOT NULL CHECK (direction IN ('up', 'down')),
+			reason TEXT NOT NULL CHECK (reason IN ('easy_met', 'moderate_met_twice', 'hard_not_met')),
+			previous_weight REAL NOT NULL,
+			suggested_weight REAL NOT NULL,
+			planned_sets INTEGER NOT NULL,
+			planned_reps INTEGER NOT NULL,
+			state TEXT NOT NULL CHECK (state IN ('pending', 'accepted', 'rejected', 'discarded')),
+			created_at DATETIME NOT NULL,
+			decided_at DATETIME
+		);
+		CREATE UNIQUE INDEX UX_LoadSuggestions_PendingExercise
+			ON LoadSuggestions (exercise_id) WHERE state = 'pending';
+		CREATE INDEX IX_LoadSuggestions_Profile_Workout_State
+			ON LoadSuggestions (user_profile_id, workout_id, state)`); err != nil {
+		return fmt.Errorf("create LoadSuggestions: %w", err)
+	}
+	return nil
 }
 
 // stepCompletedWorkoutsSnapshot rebuilds CompletedWorkouts without the

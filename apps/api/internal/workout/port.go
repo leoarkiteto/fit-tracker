@@ -23,8 +23,14 @@ type Repository interface {
 	// and exercise ids are expected to be filled in already.
 	Save(ctx context.Context, profileID string, w *Workout) error
 
-	// Update replaces a workout and its exercises in one transaction.
-	Update(ctx context.Context, id, profileID string, w *Workout) error
+	// Update replaces a workout's fields and reconciles its exercises by id in
+	// one transaction: exercises absent from w are deleted, those already in the
+	// workout are updated in place, the others are inserted. Existing exercises
+	// keep their stored order and new ones are appended (order is not
+	// persisted). Pending load suggestions of every exercise id in
+	// discardSuggestionsFor become discarded in the same transaction. It returns
+	// ErrWorkoutNotFound when the workout does not belong to the profile.
+	Update(ctx context.Context, id, profileID string, w *Workout, discardSuggestionsFor []string) error
 
 	// Delete removes a workout, cascading to its exercises.
 	Delete(ctx context.Context, id, profileID string) error

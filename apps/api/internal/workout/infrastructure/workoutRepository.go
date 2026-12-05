@@ -152,41 +152,143 @@ func (r *WorkoutRepository) Save(ctx context.Context, profileID string, w *worko
 	return tx.Commit()
 }
 
-// Update replaces the workout fields and re-creates its exercises.
-func (r *WorkoutRepository) Update(ctx context.Context, id, profileID string, w *workout.Workout) error {
+// Update replaces the workout fields and reconciles its exercises by id: the
+// ones not submitted are deleted, the ones already in the workout are updated
+// in place (so they keep their id and stored order) and the others are
+// inserted. Pending suggestions of discardSuggestionsFor are discarded in the
+// same transaction.
+func (r *WorkoutRepository) Update(
+	ctx context.Context,
+	id, profileID string,
+	w *workout.Workout,
+	discardSuggestionsFor []string,
+) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 
-	_, err = tx.ExecContext(
+	now := time.Now()
+
+	res, err := tx.ExecContext(
 		ctx,
 		`UPDATE Workouts SET name = ?, description = ?, goal = ?, days = ?, updated_at = ? WHERE id = ? AND user_profile_id = ?`,
 		w.Name,
 		w.Description,
 		w.Goal,
 		strings.Join(w.Days, ","),
-		time.Now(),
+		now,
 		id,
 		profileID,
 	)
 	if err != nil {
-		tx.Rollback()
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return workout.ErrWorkoutNotFound
+	}
+
+	if err := reconcileExercises(ctx, tx, id, w.Exercises); err != nil {
 		return err
 	}
 
-	// Simple approach: drop the old exercises and insert the submitted ones.
-	if _, err = tx.ExecContext(ctx, `DELETE FROM Exercises WHERE workout_id = ?`, id); err != nil {
-		tx.Rollback()
-		return err
-	}
-
-	if err := insertExercises(ctx, tx, w); err != nil {
-		tx.Rollback()
-		return err
+	for _, exerciseID := range discardSuggestionsFor {
+		if _, err := tx.ExecContext(
+			ctx,
+			`UPDATE LoadSuggestions SET state = 'discarded', decided_at = ? WHERE exercise_id = ? AND state = 'pending'`,
+			now.UTC(),
+			exerciseID,
+		); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()
+}
+
+// reconcileExercises deletes the exercises of a workout that are not in
+// submitted, updates the ones that are and inserts the new ones.
+func reconcileExercises(ctx context.Context, tx *sql.Tx, workoutID string, submitted []workout.Exercise) error {
+	keep := make(map[string]bool, len(submitted))
+	for _, ex := range submitted {
+		keep[ex.ID] = true
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM Exercises WHERE workout_id = ?`, workoutID)
+	if err != nil {
+		return err
+	}
+	var stale []string
+	for rows.Next() {
+		var exerciseID string
+		if err := rows.Scan(&exerciseID); err != nil {
+			rows.Close()
+			return err
+		}
+		if !keep[exerciseID] {
+			stale = append(stale, exerciseID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	for _, exerciseID := range stale {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM Exercises WHERE id = ? AND workout_id = ?`, exerciseID, workoutID); err != nil {
+			return err
+		}
+	}
+
+	for _, ex := range submitted {
+		res, err := tx.ExecContext(
+			ctx,
+			`UPDATE Exercises SET name = ?, muscle_group = ?, sets = ?, reps = ?, weight = ?, rest_seconds = ?, notes = ? WHERE id = ? AND workout_id = ?`,
+			ex.Name,
+			ex.MuscleGroup,
+			ex.Sets,
+			ex.Reps,
+			ex.Weight,
+			ex.RestSeconds,
+			ex.Notes,
+			ex.ID,
+			workoutID,
+		)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected > 0 {
+			continue
+		}
+
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT INTO Exercises (id, name, muscle_group, sets, reps, weight, rest_seconds, notes, workout_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ex.ID,
+			ex.Name,
+			ex.MuscleGroup,
+			ex.Sets,
+			ex.Reps,
+			ex.Weight,
+			ex.RestSeconds,
+			ex.Notes,
+			workoutID,
+		); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // Delete removes a workout, cascading to its exercises.

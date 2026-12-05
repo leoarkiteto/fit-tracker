@@ -27,6 +27,8 @@ type WorkoutRepository struct {
 	UpdatedID        string
 	UpdatedProfileID string
 	UpdatedWorkout   *workout.Workout
+	// UpdateDiscarded is the discardSuggestionsFor list of the last Update.
+	UpdateDiscarded  []string
 	DeletedID        string
 	DeletedProfileID string
 	RequestedDay     string
@@ -128,8 +130,13 @@ func (r *WorkoutRepository) Save(_ context.Context, profileID string, w *workout
 	return nil
 }
 
-// Update records the replaced workout.
-func (r *WorkoutRepository) Update(_ context.Context, id, profileID string, w *workout.Workout) error {
+// Update records the replaced workout and the suggestion discard list.
+func (r *WorkoutRepository) Update(
+	_ context.Context,
+	id, profileID string,
+	w *workout.Workout,
+	discardSuggestionsFor []string,
+) error {
 	if r.UpdateErr != nil {
 		return r.UpdateErr
 	}
@@ -140,6 +147,7 @@ func (r *WorkoutRepository) Update(_ context.Context, id, profileID string, w *w
 	r.UpdatedID = id
 	r.UpdatedProfileID = profileID
 	r.UpdatedWorkout = &stored
+	r.UpdateDiscarded = append([]string(nil), discardSuggestionsFor...)
 	r.ByID[id] = stored
 
 	return nil

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"fittracker-api/internal/completedworkout"
+	"fittracker-api/internal/loadprogression"
 )
 
 // CompletedWorkoutRepository is an in-memory completedworkout.Repository. Set
@@ -19,12 +20,30 @@ type CompletedWorkoutRepository struct {
 	CountByProfileErr       error
 	CountByProfileSinceErr  error
 	SumDurationByProfileErr error
+	CurrentWeightsErr       error
+	PreviousOutcomeErr      error
 
 	SaveCalls           int
 	GetBySessionIDCalls int
 	Saved               *completedworkout.CompletedWorkout
 	SavedExercises      []completedworkout.ExecutedExercise
+	SavedSuggestions    []loadprogression.Suggestion
 	RequestedSince      time.Time
+
+	// CurrentWeightsCalls and PreviousOutcomeCalls count the generation reads;
+	// PreviousBefore records the last `before` PreviousOutcome received.
+	CurrentWeightsCalls  int
+	PreviousOutcomeCalls int
+	PreviousBefore       time.Time
+
+	// Weights seeds CurrentPlannedWeights, keyed by WorkoutKey(profileID,
+	// workoutID) and then by exercise id. A Treino that is absent yields an
+	// empty map.
+	Weights map[string]map[string]*float64
+
+	// Previous seeds PreviousOutcome, keyed by OutcomeKey(profileID, workoutID,
+	// exerciseID).
+	Previous map[string]*loadprogression.Outcome
 
 	// History seeds GetByProfile; Totals, ThisWeek and Seconds seed the three
 	// statistics queries.
@@ -59,12 +78,61 @@ func NewCompletedWorkoutRepository() *CompletedWorkoutRepository {
 
 		Sessions:   map[string]completedworkout.CompletedWorkout{},
 		Executions: map[string]completedworkout.Execution{},
+
+		Weights:  map[string]map[string]*float64{},
+		Previous: map[string]*loadprogression.Outcome{},
 	}
 }
 
 // SessionKey is the key of a session in Sessions.
 func SessionKey(profileID, sessionID string) string {
 	return profileID + "/" + sessionID
+}
+
+// WorkoutKey is the key of a Treino in Weights.
+func WorkoutKey(profileID, workoutID string) string {
+	return profileID + "/" + workoutID
+}
+
+// OutcomeKey is the key of an exercise in Previous.
+func OutcomeKey(profileID, workoutID, exerciseID string) string {
+	return profileID + "/" + workoutID + "/" + exerciseID
+}
+
+// CurrentPlannedWeights returns a copy of the seeded weights of the Treino, or
+// an empty map when none were seeded.
+func (r *CompletedWorkoutRepository) CurrentPlannedWeights(
+	_ context.Context,
+	profileID, workoutID string,
+) (map[string]*float64, error) {
+	r.CurrentWeightsCalls++
+
+	if r.CurrentWeightsErr != nil {
+		return nil, r.CurrentWeightsErr
+	}
+
+	out := map[string]*float64{}
+	for id, weight := range r.Weights[WorkoutKey(profileID, workoutID)] {
+		out[id] = weight
+	}
+
+	return out, nil
+}
+
+// PreviousOutcome returns the seeded outcome of the exercise, or nil, nil.
+func (r *CompletedWorkoutRepository) PreviousOutcome(
+	_ context.Context,
+	profileID, workoutID, exerciseID string,
+	before time.Time,
+) (*loadprogression.Outcome, error) {
+	r.PreviousOutcomeCalls++
+	r.PreviousBefore = before
+
+	if r.PreviousOutcomeErr != nil {
+		return nil, r.PreviousOutcomeErr
+	}
+
+	return r.Previous[OutcomeKey(profileID, workoutID, exerciseID)], nil
 }
 
 // GetByProfile returns the seeded history, or nil when none was seeded — the
@@ -94,6 +162,7 @@ func (r *CompletedWorkoutRepository) Save(
 	_ context.Context,
 	c *completedworkout.CompletedWorkout,
 	exercises []completedworkout.ExecutedExercise,
+	suggestions []loadprogression.Suggestion,
 ) error {
 	r.SaveCalls++
 
@@ -117,6 +186,7 @@ func (r *CompletedWorkoutRepository) Save(
 	stored := *c
 	r.Saved = &stored
 	r.SavedExercises = copyExercises(exercises)
+	r.SavedSuggestions = append([]loadprogression.Suggestion(nil), suggestions...)
 	r.Executions[c.ID] = completedworkout.Execution{
 		CompletedWorkout: stored,
 		Exercises:        copyExercises(exercises),

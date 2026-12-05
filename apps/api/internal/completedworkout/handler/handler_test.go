@@ -428,6 +428,195 @@ func TestExecutionIsImmutableOverHTTP(t *testing.T) {
 	}
 }
 
+// exerciseBody is one executed exercise e1 (Supino reto, chest) planned 3x12 at
+// the given weight and executed as planned, with an optional extra JSON member.
+func exerciseBody(weight string, extra string) string {
+	set := func(n string) string {
+		return `{"setNumber":` + n + `,"plannedReps":12,"plannedWeight":` + weight + `,"reps":12,"weight":` + weight + `}`
+	}
+	return `{"exerciseId":"e1","name":"Supino reto","muscleGroup":"chest","skipped":false,"plannedSets":3` + extra +
+		`,"sets":[` + set("1") + `,` + set("2") + `,` + set("3") + `]}`
+}
+
+func completeBody(session string, exercises ...string) string {
+	return `{"workoutId":"w1","durationSeconds":600,"sessionId":"` + session + `","exercises":[` +
+		strings.Join(exercises, ",") + `]}`
+}
+
+// seedExercise puts Treino w1 with exercise e1 at the given weight in the database.
+func (f *fixture) seedExercise(t *testing.T, weight float64) {
+	t.Helper()
+	for _, q := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO Workouts (id, name, user_profile_id) VALUES ('w1', 'Peito', ?)`, []any{profileA}},
+		{`INSERT INTO Exercises (id, name, muscle_group, weight, workout_id) VALUES ('e1', 'Supino reto', 'chest', ?, 'w1')`, []any{weight}},
+	} {
+		if _, err := f.db.Exec(q.query, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+}
+
+func (f *fixture) suggestionStates(t *testing.T) []string {
+	t.Helper()
+	rows, err := f.db.Query(`SELECT state FROM LoadSuggestions ORDER BY created_at, id`)
+	if err != nil {
+		t.Fatalf("list suggestions: %v", err)
+	}
+	defer rows.Close()
+	var states []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		states = append(states, s)
+	}
+	return states
+}
+
+// AC-3: the effort is stored and returned by GET.
+func TestEffortIsStoredAndReturned(t *testing.T) {
+	f := newFixture(t)
+
+	created := f.post(profileA, completeBody("s-1", exerciseBody("10", `,"effort":"easy"`)))
+	if created.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", created.status, created.body)
+	}
+
+	got := f.getExecution(profileA, created.decode(t)["id"].(string))
+	if got.status != http.StatusOK {
+		t.Fatalf("GET status = %d, want 200 (body %s)", got.status, got.body)
+	}
+	exercise := got.decode(t)["exercises"].([]any)[0].(map[string]any)
+	if exercise["effort"] != "easy" || exercise["plannedSets"] != float64(3) {
+		t.Errorf("exercise effort/plannedSets = %v/%v, want easy/3", exercise["effort"], exercise["plannedSets"])
+	}
+
+	// Without them, both are explicit nulls.
+	legacy := f.post(profileA, fullBody)
+	if legacy.status != http.StatusCreated {
+		t.Fatalf("POST status = %d (body %s)", legacy.status, legacy.body)
+	}
+	plain := f.getExecution(profileA, legacy.decode(t)["id"].(string)).decode(t)["exercises"].([]any)[0].(map[string]any)
+	for _, key := range []string{"effort", "plannedSets"} {
+		if value, present := plain[key]; !present || value != nil {
+			t.Errorf("%s = %v (present %v), want explicit null", key, value, present)
+		}
+	}
+}
+
+func TestInvalidEffortIsRejected(t *testing.T) {
+	cases := map[string]string{
+		"unknown effort": completeBody("s", exerciseBody("10", `,"effort":"great"`)),
+		"effort on a skipped exercise": `{"workoutId":"w1","durationSeconds":60,"exercises":[
+			{"exerciseId":"e1","name":"A","skipped":true,"effort":"easy","sets":[]}]}`,
+		"effort without planned weight": `{"workoutId":"w1","durationSeconds":60,"exercises":[
+			{"exerciseId":"e1","name":"A","skipped":false,"effort":"easy","sets":[{"setNumber":1,"reps":5,"weight":10}]}]}`,
+	}
+
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+
+			got := f.post(profileA, body)
+			if got.status != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body %s)", got.status, got.body)
+			}
+			if c := f.counts(t); c != [3]int{} {
+				t.Errorf("rows = %v, want all zero", c)
+			}
+		})
+	}
+}
+
+// Plan review attempt 2 F1: plannedSets 0 never blocks a completion.
+func TestPlannedSetsZeroIsAcceptedAndStoredAsNull(t *testing.T) {
+	f := newFixture(t)
+	f.seedExercise(t, 10)
+
+	body := completeBody("s-1", strings.Replace(exerciseBody("10", `,"effort":"easy"`), `"plannedSets":3`, `"plannedSets":0`, 1))
+	created := f.post(profileA, body)
+	if created.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", created.status, created.body)
+	}
+
+	exercise := f.getExecution(profileA, created.decode(t)["id"].(string)).decode(t)["exercises"].([]any)[0].(map[string]any)
+	if value, present := exercise["plannedSets"]; !present || value != nil {
+		t.Errorf("plannedSets = %v (present %v), want explicit null", value, present)
+	}
+	if exercise["effort"] != "easy" {
+		t.Errorf("effort = %v, want easy", exercise["effort"])
+	}
+	if states := f.suggestionStates(t); len(states) != 0 {
+		t.Errorf("suggestions = %v, want none: never met all", states)
+	}
+}
+
+// AC-4, AC-12, AC-20 and FR-8 over HTTP on real SQLite.
+func TestCompletionGeneratesAndReplacesSuggestions(t *testing.T) {
+	f := newFixture(t)
+	f.seedExercise(t, 10)
+
+	if got := f.post(profileA, completeBody("s-1", exerciseBody("10", `,"effort":"easy"`))); got.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", got.status, got.body)
+	}
+
+	var direction, reason string
+	var previous, suggested float64
+	var sets, reps int
+	err := f.db.QueryRow(
+		`SELECT direction, reason, previous_weight, suggested_weight, planned_sets, planned_reps FROM LoadSuggestions WHERE state = 'pending'`,
+	).Scan(&direction, &reason, &previous, &suggested, &sets, &reps)
+	if err != nil {
+		t.Fatalf("reading the pending suggestion: %v", err)
+	}
+	if direction != "up" || reason != "easy_met" || previous != 10 || suggested != 12.5 || sets != 3 || reps != 12 {
+		t.Errorf("suggestion = %s %s %v->%v %dx%d, want up easy_met 10->12.5 3x12", direction, reason, previous, suggested, sets, reps)
+	}
+
+	// A replay creates nothing new.
+	if got := f.post(profileA, completeBody("s-1", exerciseBody("10", `,"effort":"easy"`))); got.status != http.StatusOK {
+		t.Fatalf("replay status = %d, want 200 (body %s)", got.status, got.body)
+	}
+	if states := f.suggestionStates(t); len(states) != 1 {
+		t.Errorf("states after replay = %v, want one", states)
+	}
+
+	// A keep leaves the pending one alone.
+	time.Sleep(15 * time.Millisecond)
+	if got := f.post(profileA, completeBody("s-2", exerciseBody("10", `,"effort":"hard"`))); got.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", got.status, got.body)
+	}
+	if states := f.suggestionStates(t); len(states) != 1 || states[0] != "pending" {
+		t.Errorf("states after a keep = %v, want [pending]", states)
+	}
+
+	// A newer up replaces it.
+	time.Sleep(15 * time.Millisecond)
+	if got := f.post(profileA, completeBody("s-3", exerciseBody("10", `,"effort":"easy"`))); got.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", got.status, got.body)
+	}
+	states := f.suggestionStates(t)
+	if len(states) != 2 || states[0] != "discarded" || states[1] != "pending" {
+		t.Errorf("states after a newer up = %v, want [discarded pending]", states)
+	}
+
+	// The Treino weight changed after the session started: nothing is created.
+	if _, err := f.db.Exec(`UPDATE Exercises SET weight = 15 WHERE id = 'e1'`); err != nil {
+		t.Fatalf("update weight: %v", err)
+	}
+	time.Sleep(15 * time.Millisecond)
+	if got := f.post(profileA, completeBody("s-4", exerciseBody("10", `,"effort":"easy"`))); got.status != http.StatusCreated {
+		t.Fatalf("POST status = %d, want 201 (body %s)", got.status, got.body)
+	}
+	if states := f.suggestionStates(t); len(states) != 2 {
+		t.Errorf("states after a stale weight = %v, want still two", states)
+	}
+}
+
 func TestRequiresToken(t *testing.T) {
 	f := newFixture(t)
 

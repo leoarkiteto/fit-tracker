@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// latestVersion is the user_version after every step in migrations ran.
+const latestVersion = 2
+
 func mustExec(t *testing.T, x interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, query string, args ...any) {
@@ -86,8 +89,8 @@ func TestInitDBMigratesLegacyDatabase(t *testing.T) {
 	db := InitDB(path)
 	defer db.Close()
 
-	if v := userVersion(t, db); v != 1 {
-		t.Fatalf("user_version = %d, want 1", v)
+	if v := userVersion(t, db); v != latestVersion {
+		t.Fatalf("user_version = %d, want %d", v, latestVersion)
 	}
 	if n := count(t, db, `SELECT count(*) FROM CompletedWorkouts`); n != 2 {
 		t.Fatalf("executions = %d, want 2 (orphan profile dropped)", n)
@@ -126,7 +129,7 @@ func TestInitDBIsIdempotent(t *testing.T) {
 		VALUES ('x1', 'c1', 1, 'Squat')`)
 	mustExec(t, first, `INSERT INTO CompletedWorkoutSets (id, completed_workout_exercise_id, set_number, reps)
 		VALUES ('s1', 'x1', 1, 5)`)
-	tables := []string{"CompletedWorkouts", "CompletedWorkoutExercises", "CompletedWorkoutSets", "Exercises", "Workouts"}
+	tables := []string{"CompletedWorkouts", "CompletedWorkoutExercises", "CompletedWorkoutSets", "LoadSuggestions", "Exercises", "Workouts"}
 	before := map[string]int{}
 	for _, tb := range tables {
 		before[tb] = count(t, first, `SELECT count(*) FROM `+tb)
@@ -137,8 +140,8 @@ func TestInitDBIsIdempotent(t *testing.T) {
 	second := InitDB(path)
 	defer second.Close()
 
-	if v := userVersion(t, second); v != 1 {
-		t.Fatalf("user_version = %d, want 1", v)
+	if v := userVersion(t, second); v != latestVersion {
+		t.Fatalf("user_version = %d, want %d", v, latestVersion)
 	}
 	for _, tb := range tables {
 		if n := count(t, second, `SELECT count(*) FROM `+tb); n != before[tb] {
@@ -153,7 +156,7 @@ func TestInitDBIsIdempotent(t *testing.T) {
 func schemaOf(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	rows, err := db.Query(`SELECT name, sql FROM sqlite_master
-		WHERE tbl_name IN ('CompletedWorkouts', 'CompletedWorkoutExercises', 'CompletedWorkoutSets')
+		WHERE tbl_name IN ('CompletedWorkouts', 'CompletedWorkoutExercises', 'CompletedWorkoutSets', 'LoadSuggestions')
 		AND sql IS NOT NULL ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
@@ -179,14 +182,14 @@ func TestNewDatabaseReachesSameSchema(t *testing.T) {
 	fresh := InitDB(filepath.Join(t.TempDir(), "fresh.db"))
 	defer fresh.Close()
 
-	if v := userVersion(t, fresh); v != 1 {
-		t.Fatalf("fresh user_version = %d, want 1", v)
+	if v := userVersion(t, fresh); v != latestVersion {
+		t.Fatalf("fresh user_version = %d, want %d", v, latestVersion)
 	}
 	want, got := schemaOf(t, migrated), schemaOf(t, fresh)
 	if want != got {
 		t.Fatalf("schemas differ:\nmigrated:\n%s\nfresh:\n%s", want, got)
 	}
-	if !strings.Contains(got, "CompletedWorkoutSets") || strings.Contains(got, "REFERENCES Workouts") {
+	if !strings.Contains(got, "CompletedWorkoutSets") || strings.Contains(got, "FOREIGN KEY (workout_id) REFERENCES Workouts") {
 		t.Fatalf("unexpected schema:\n%s", got)
 	}
 }
@@ -242,7 +245,7 @@ func TestMigrateRollsBackOnForeignKeyViolation(t *testing.T) {
 	defer db.Close()
 
 	bad := migrationStep{
-		version: 2,
+		version: latestVersion + 1,
 		tables:  []string{"Broken"},
 		apply: func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `
@@ -255,8 +258,8 @@ func TestMigrateRollsBackOnForeignKeyViolation(t *testing.T) {
 		t.Fatal("expected a foreign key violation error")
 	}
 
-	if v := userVersion(t, db); v != 1 {
-		t.Fatalf("user_version = %d, want 1", v)
+	if v := userVersion(t, db); v != latestVersion {
+		t.Fatalf("user_version = %d, want %d", v, latestVersion)
 	}
 	if n := count(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'Broken'`); n != 0 {
 		t.Fatal("failed step was not rolled back")
@@ -285,7 +288,145 @@ func TestMigrateIgnoresOrphansOutsideStepTables(t *testing.T) {
 	db := InitDB(path)
 	defer db.Close()
 
-	if v := userVersion(t, db); v != 1 {
-		t.Fatalf("user_version = %d, want 1", v)
+	if v := userVersion(t, db); v != latestVersion {
+		t.Fatalf("user_version = %d, want %d", v, latestVersion)
+	}
+}
+
+// seedLoadSuggestionParents inserts a profile, a Treino with an exercise and
+// an execution of it, the rows LoadSuggestions references.
+func seedLoadSuggestionParents(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO UserProfiles (id, name) VALUES ('p1', 'One')`)
+	mustExec(t, db, `INSERT INTO Workouts (id, name, user_profile_id) VALUES ('w1', 'A', 'p1')`)
+	mustExec(t, db, `INSERT INTO Exercises (id, name, workout_id) VALUES ('e1', 'Bench', 'w1')`)
+	mustExec(t, db, `INSERT INTO CompletedWorkouts (id, workout_id, user_profile_id) VALUES ('c1', 'w1', 'p1')`)
+}
+
+func insertSuggestion(db *sql.DB, id, exerciseID, state string) error {
+	_, err := db.Exec(`INSERT INTO LoadSuggestions
+		(id, user_profile_id, workout_id, exercise_id, completed_workout_id, direction, reason,
+		 previous_weight, suggested_weight, planned_sets, planned_reps, state, created_at)
+		VALUES (?, 'p1', 'w1', ?, 'c1', 'up', 'easy_met', 10, 12.5, 3, 12, ?, CURRENT_TIMESTAMP)`,
+		id, exerciseID, state)
+	return err
+}
+
+func TestMigrateV1DatabaseWithExecutionsToLoadProgression(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v1.db")
+	old := openLegacy(t, path)
+	if err := migrate(old, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if v := userVersion(t, old); v != 1 {
+		t.Fatalf("setup user_version = %d, want 1", v)
+	}
+	seedLoadSuggestionParents(t, old)
+	mustExec(t, old, `INSERT INTO CompletedWorkoutExercises (id, completed_workout_id, exercise_id, position, name, muscle_group)
+		VALUES ('x1', 'c1', 'e1', 1, 'Bench', 'chest'), ('x2', 'c1', 'e2', 2, 'Row', 'back')`)
+	mustExec(t, old, `INSERT INTO CompletedWorkoutSets (id, completed_workout_exercise_id, set_number, reps, weight)
+		VALUES ('s1', 'x1', 1, 12, 10)`)
+	old.Close()
+
+	db := InitDB(path)
+	defer db.Close()
+
+	if v := userVersion(t, db); v != 2 {
+		t.Fatalf("user_version = %d, want 2", v)
+	}
+	if n := count(t, db, `SELECT count(*) FROM CompletedWorkoutExercises
+		WHERE effort IS NULL AND planned_sets IS NULL`); n != 2 {
+		t.Fatalf("old executed exercises with NULL effort and planned_sets = %d, want 2", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM CompletedWorkoutExercises WHERE id = 'x1' AND name = 'Bench' AND muscle_group = 'chest'`); n != 1 {
+		t.Fatal("x1 lost its data")
+	}
+	if n := count(t, db, `SELECT count(*) FROM CompletedWorkoutSets`); n != 1 {
+		t.Fatalf("sets = %d, want 1", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM LoadSuggestions`); n != 0 {
+		t.Fatalf("LoadSuggestions = %d, want 0", n)
+	}
+
+	mustExec(t, db, `UPDATE CompletedWorkoutExercises SET effort = 'hard', planned_sets = 3 WHERE id = 'x1'`)
+	if _, err := db.Exec(`UPDATE CompletedWorkoutExercises SET effort = 'brutal' WHERE id = 'x2'`); err == nil {
+		t.Fatal("effort outside easy/moderate/hard must be rejected")
+	}
+}
+
+func TestLoadSuggestionsPendingIsUniquePerExercise(t *testing.T) {
+	db := InitDB(filepath.Join(t.TempDir(), "pending.db"))
+	defer db.Close()
+	seedLoadSuggestionParents(t, db)
+
+	if err := insertSuggestion(db, "l1", "e1", "pending"); err != nil {
+		t.Fatalf("first pending: %v", err)
+	}
+	if err := insertSuggestion(db, "l2", "e1", "pending"); err == nil {
+		t.Fatal("a second pending suggestion for the same exercise must be rejected")
+	}
+	if err := insertSuggestion(db, "l3", "e1", "discarded"); err != nil {
+		t.Fatalf("pending plus discarded must be allowed: %v", err)
+	}
+	if err := insertSuggestion(db, "l4", "e1", "accepted"); err != nil {
+		t.Fatalf("pending plus accepted must be allowed: %v", err)
+	}
+	if err := insertSuggestion(db, "l5", "e2", "pending"); err != nil {
+		t.Fatalf("pending of another exercise must be allowed: %v", err)
+	}
+
+	mustExec(t, db, `UPDATE LoadSuggestions SET state = 'discarded' WHERE id = 'l1'`)
+	if err := insertSuggestion(db, "l6", "e1", "pending"); err != nil {
+		t.Fatalf("new pending after discarding the previous one: %v", err)
+	}
+	if err := insertSuggestion(db, "l7", "e1", "bogus"); err == nil {
+		t.Fatal("state outside the allowed values must be rejected")
+	}
+}
+
+func TestLoadSuggestionsCascadeOnProfileDelete(t *testing.T) {
+	db := InitDB(filepath.Join(t.TempDir(), "cascade.db"))
+	defer db.Close()
+	seedLoadSuggestionParents(t, db)
+	if err := insertSuggestion(db, "l1", "e1", "pending"); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertSuggestion(db, "l2", "e1", "accepted"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same statement order as profileRepository.Delete: CompletedWorkouts first,
+	// then Workouts, then the profile, with foreign keys enforced.
+	for _, query := range []string{
+		`DELETE FROM CompletedWorkouts WHERE user_profile_id = 'p1'`,
+		`DELETE FROM WaterIntakeEntries WHERE user_profile_id = 'p1'`,
+		`DELETE FROM BioimpedanceData WHERE user_profile_id = 'p1'`,
+		`DELETE FROM Workouts WHERE user_profile_id = 'p1'`,
+		`UPDATE Users SET user_profile_id = NULL WHERE user_profile_id = 'p1'`,
+		`DELETE FROM UserProfiles WHERE id = 'p1'`,
+	} {
+		mustExec(t, db, query)
+	}
+
+	if n := count(t, db, `SELECT count(*) FROM LoadSuggestions`); n != 0 {
+		t.Fatalf("LoadSuggestions after profile delete = %d, want 0", n)
+	}
+}
+
+func TestLoadSuggestionsCascadeOnWorkoutDelete(t *testing.T) {
+	db := InitDB(filepath.Join(t.TempDir(), "workout.db"))
+	defer db.Close()
+	seedLoadSuggestionParents(t, db)
+	if err := insertSuggestion(db, "l1", "e1", "pending"); err != nil {
+		t.Fatal(err)
+	}
+
+	mustExec(t, db, `DELETE FROM Workouts WHERE id = 'w1'`)
+
+	if n := count(t, db, `SELECT count(*) FROM LoadSuggestions`); n != 0 {
+		t.Fatalf("LoadSuggestions after Treino delete = %d, want 0", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM CompletedWorkouts`); n != 1 {
+		t.Fatalf("executions after Treino delete = %d, want 1 (ADR 0003)", n)
 	}
 }

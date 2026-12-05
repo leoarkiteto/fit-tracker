@@ -53,14 +53,20 @@ func (s *Service) Complete(
 		ID:              uuid.New().String(),
 		WorkoutID:       in.WorkoutID,
 		UserProfileID:   profileID,
-		CompletedAt:     time.Now(),
+		CompletedAt:     time.Now().UTC(),
 		DurationSeconds: in.DurationSeconds,
 		Feedback:        feedback,
 		SessionID:       sessionID,
 	}
 	exercises := withIDs(in.Exercises)
 
-	err = s.repo.Save(ctx, entry, exercises)
+	suggestions, err := s.suggestionsFor(ctx, entry, exercises)
+	if err != nil {
+		log.Printf("completed workouts: deciding load suggestions for profile %s: %v", profileID, err)
+		return nil, false, apperror.Internal()
+	}
+
+	err = s.repo.Save(ctx, entry, exercises, suggestions)
 	if err == nil {
 		return entry, true, nil
 	}
@@ -129,6 +135,9 @@ func validateExercise(exercise completedworkout.ExecutedExercise) error {
 	if !exercise.Skipped && len(exercise.Sets) == 0 {
 		return apperror.BadRequest("an exercise that was not skipped needs at least one set")
 	}
+	if err := validateEffort(exercise); err != nil {
+		return err
+	}
 
 	seen := make(map[int]bool, len(exercise.Sets))
 	for _, set := range exercise.Sets {
@@ -157,13 +166,50 @@ func validateExercise(exercise completedworkout.ExecutedExercise) error {
 	return nil
 }
 
+// validateEffort checks the optional effort of an exercise: it must be a known
+// value, the exercise must not be skipped and at least one non-extra set must
+// have a planned weight above zero (an exercise without load has no
+// progression; a planned weight of 0 counts as no load, as in the app).
+func validateEffort(exercise completedworkout.ExecutedExercise) error {
+	if exercise.Effort == nil {
+		return nil
+	}
+	if !exercise.Effort.Valid() {
+		return apperror.BadRequest("effort must be one of: easy, moderate, hard")
+	}
+	if exercise.Skipped {
+		return apperror.BadRequest("a skipped exercise must not have an effort")
+	}
+
+	for _, set := range exercise.Sets {
+		if !set.IsExtra && set.PlannedWeight != nil && *set.PlannedWeight > 0 {
+			return nil
+		}
+	}
+
+	return apperror.BadRequest("effort needs an exercise with a planned weight")
+}
+
 // withIDs copies the exercises, generating every id and setting each position
-// to its index. The input is left untouched.
+// to its index. A plannedSets below 1 is treated as absent. The input is left
+// untouched.
 func withIDs(in []completedworkout.ExecutedExercise) []completedworkout.ExecutedExercise {
 	out := make([]completedworkout.ExecutedExercise, len(in))
 	for i, exercise := range in {
 		exercise.ID = uuid.New().String()
 		exercise.Position = i
+		if exercise.PlannedSets != nil {
+			if *exercise.PlannedSets < 1 {
+				exercise.PlannedSets = nil
+			} else {
+				planned := *exercise.PlannedSets
+				exercise.PlannedSets = &planned
+			}
+		}
+		if exercise.Effort != nil {
+			effort := *exercise.Effort
+			exercise.Effort = &effort
+		}
 
 		sets := make([]completedworkout.SetLog, len(exercise.Sets))
 		for j, set := range exercise.Sets {

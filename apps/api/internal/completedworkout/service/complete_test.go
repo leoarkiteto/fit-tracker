@@ -89,8 +89,16 @@ func TestComplete_LegacyShape(t *testing.T) {
 	if entry.CompletedAt.Before(before) || entry.CompletedAt.After(time.Now()) {
 		t.Errorf("CompletedAt = %v, want the moment of the call", entry.CompletedAt)
 	}
+	// Stored in UTC, so executions compare by instant whatever the server's
+	// zone. time.Now() carries time.Local even when the zone is UTC, so this
+	// also fails on a UTC machine.
+	if entry.CompletedAt.Location() != time.UTC {
+		t.Errorf("CompletedAt location = %v, want UTC", entry.CompletedAt.Location())
+	}
 	if repo.Saved == nil || repo.Saved.ID != entry.ID {
 		t.Error("the repository did not receive the created entry")
+	} else if repo.Saved.CompletedAt.Location() != time.UTC {
+		t.Errorf("saved CompletedAt location = %v, want UTC", repo.Saved.CompletedAt.Location())
 	}
 	if len(repo.SavedExercises) != 0 {
 		t.Errorf("len(SavedExercises) = %d, want 0", len(repo.SavedExercises))

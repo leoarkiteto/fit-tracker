@@ -15,6 +15,9 @@ import (
 	completedhandler "fittracker-api/internal/completedworkout/handler"
 	completedinfra "fittracker-api/internal/completedworkout/infrastructure"
 	completedservice "fittracker-api/internal/completedworkout/service"
+	loadhandler "fittracker-api/internal/loadprogression/handler"
+	loadinfra "fittracker-api/internal/loadprogression/infrastructure"
+	loadservice "fittracker-api/internal/loadprogression/service"
 	profilehandler "fittracker-api/internal/profile/handler"
 	profileinfra "fittracker-api/internal/profile/infrastructure"
 	profileservice "fittracker-api/internal/profile/service"
@@ -111,6 +114,9 @@ func main() {
 		signer,
 		completedservice.New(completedinfra.NewCompletedWorkoutRepository(db)),
 	)
+
+	// Load progression slice
+	loadhandler.Router(mux, signer, loadservice.New(loadinfra.NewSuggestionRepository(db)))
 
 	// Bioimpedance slice
 	biohandler.Router(mux, signer, bioservice.New(bioinfra.NewMeasurementRepository(db)))

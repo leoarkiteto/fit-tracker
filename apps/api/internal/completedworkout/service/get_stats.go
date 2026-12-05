@@ -15,7 +15,7 @@ const statsWindow = 7 * 24 * time.Hour
 // GetStats summarises the training history of a profile. "This week" means the
 // last seven days, as before.
 func (s *Service) GetStats(ctx context.Context, profileID string) (*completedworkout.Stats, error) {
-	since := time.Now().Add(-statsWindow)
+	since := time.Now().UTC().Add(-statsWindow)
 
 	total, err := s.repo.CountByProfile(ctx, profileID)
 	if err != nil {

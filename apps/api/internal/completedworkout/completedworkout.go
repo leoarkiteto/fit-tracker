@@ -4,6 +4,8 @@ package completedworkout
 import (
 	"errors"
 	"time"
+
+	"fittracker-api/internal/loadprogression"
 )
 
 // Feedback is the subjective perception of a finished workout.
@@ -43,15 +45,19 @@ type CompletedWorkout struct {
 }
 
 // ExecutedExercise is the snapshot of one exercise of an execution. A skipped
-// exercise has no sets.
+// exercise has no sets and no effort. Effort is the optional perceived effort
+// of the exercise; PlannedSets is the number of sets planned when the session
+// started (absent, or below 1, means unknown and is stored as NULL).
 type ExecutedExercise struct {
-	ID          string   `json:"id"`
-	ExerciseID  *string  `json:"exerciseId"`
-	Position    int      `json:"position"`
-	Name        string   `json:"name"`
-	MuscleGroup string   `json:"muscleGroup"`
-	Skipped     bool     `json:"skipped"`
-	Sets        []SetLog `json:"sets"`
+	ID          string                  `json:"id"`
+	ExerciseID  *string                 `json:"exerciseId"`
+	Position    int                     `json:"position"`
+	Name        string                  `json:"name"`
+	MuscleGroup string                  `json:"muscleGroup"`
+	Skipped     bool                    `json:"skipped"`
+	Effort      *loadprogression.Effort `json:"effort"`
+	PlannedSets *int                    `json:"plannedSets"`
+	Sets        []SetLog                `json:"sets"`
 }
 
 // SetLog is one executed set, with what was planned when the session started.
