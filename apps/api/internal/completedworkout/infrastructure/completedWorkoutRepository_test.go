@@ -824,6 +824,55 @@ func TestPreviousOutcome_ComparesInstantsAcrossTimeZones(t *testing.T) {
 	}
 }
 
+func TestPreviousOutcome_SameExerciseTwiceInOneExecutionPicksHigherPosition(t *testing.T) {
+	for name, higherFirst := range map[string]bool{"higher position inserted first": true, "higher position inserted last": false} {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := newTestRepository(t)
+			ctx := context.Background()
+
+			entry := newEntry("twice", profileA)
+			entry.WorkoutID = "workout-1"
+			entry.CompletedAt = time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)
+
+			exercise := func(id string, position int, effort loadprogression.Effort) completedworkout.ExecutedExercise {
+				return completedworkout.ExecutedExercise{
+					ID:          id,
+					ExerciseID:  ptr("e1"),
+					Position:    position,
+					Name:        "Supino reto",
+					MuscleGroup: "chest",
+					Effort:      ptr(effort),
+					PlannedSets: ptr(1),
+					Sets: []completedworkout.SetLog{
+						{ID: id + "-s1", SetNumber: 1, PlannedReps: ptr(12), PlannedWeight: ptr(10.0), Reps: 6 + position, Weight: ptr(10.0)},
+					},
+				}
+			}
+			low := exercise("twice-p0", 0, loadprogression.EffortHard)
+			high := exercise("twice-p1", 1, loadprogression.EffortModerate)
+
+			exercises := []completedworkout.ExecutedExercise{low, high}
+			if higherFirst {
+				exercises = []completedworkout.ExecutedExercise{high, low}
+			}
+			if err := repo.Save(ctx, entry, exercises, nil); err != nil {
+				t.Fatalf("Save() error = %v, want nil", err)
+			}
+
+			got, err := repo.PreviousOutcome(ctx, profileA, "workout-1", "e1", time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+			if err != nil || got == nil || got.Effort == nil {
+				t.Fatalf("PreviousOutcome() = %+v, %v, want the position-1 row", got, err)
+			}
+			if *got.Effort != loadprogression.EffortModerate {
+				t.Errorf("Effort = %v, want moderate (position 1)", *got.Effort)
+			}
+			if len(got.Sets) != 1 || got.Sets[0].Reps != 7 {
+				t.Errorf("Sets = %+v, want the single position-1 set with 7 reps", got.Sets)
+			}
+		})
+	}
+}
+
 func TestSave_ReadsCompletedAtBackInUTC(t *testing.T) {
 	repo, _ := newTestRepository(t)
 	ctx := context.Background()

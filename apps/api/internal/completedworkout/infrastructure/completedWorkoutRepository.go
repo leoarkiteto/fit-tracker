@@ -264,7 +264,7 @@ func (r *CompletedWorkoutRepository) PreviousOutcome(
 	// local time and rows written in UTC do not sort alike as strings.
 	rows, err := r.db.QueryContext(
 		ctx,
-		`SELECT cwe.id, cwe.muscle_group, cwe.effort, cwe.planned_sets, cw.completed_at, cw.id
+		`SELECT cwe.id, cwe.muscle_group, cwe.effort, cwe.planned_sets, cw.completed_at, cw.id, cwe.position
 		 FROM CompletedWorkoutExercises cwe
 		 JOIN CompletedWorkouts cw ON cw.id = cwe.completed_workout_id
 		 WHERE cw.user_profile_id = ? AND cw.workout_id = ? AND cwe.exercise_id = ?
@@ -284,6 +284,7 @@ func (r *CompletedWorkoutRepository) PreviousOutcome(
 	var plannedSets sql.NullInt64
 	var bestAt time.Time
 	var bestCW string
+	var bestPosition int
 	found := false
 
 	for rows.Next() {
@@ -291,17 +292,21 @@ func (r *CompletedWorkoutRepository) PreviousOutcome(
 		var cPlanned sql.NullInt64
 		var cAt time.Time
 		var cwID string
-		if err := rows.Scan(&cID, &cMuscle, &cEffort, &cPlanned, &cAt, &cwID); err != nil {
+		var cPosition int
+		if err := rows.Scan(&cID, &cMuscle, &cEffort, &cPlanned, &cAt, &cwID, &cPosition); err != nil {
 			return nil, err
 		}
 		if !cAt.Before(before) {
 			continue
 		}
-		if found && (cAt.Before(bestAt) || (cAt.Equal(bestAt) && cwID < bestCW)) {
+		// Latest instant wins, then the greater execution id, then the later
+		// position (the same exercise can appear twice in one execution).
+		if found && (cAt.Before(bestAt) ||
+			(cAt.Equal(bestAt) && (cwID < bestCW || (cwID == bestCW && cPosition <= bestPosition)))) {
 			continue
 		}
 		found = true
-		bestAt, bestCW = cAt, cwID
+		bestAt, bestCW, bestPosition = cAt, cwID, cPosition
 		id, muscleGroup, effort, plannedSets = cID.String, cMuscle, cEffort.String, cPlanned
 	}
 	if err := rows.Err(); err != nil {
