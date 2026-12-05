@@ -28,6 +28,7 @@ func TestRequireAuthProfileOwnership(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/profiles/{profileId}/things", httpx.RequireAuth(signer, ok))
 	mux.HandleFunc("GET /api/auth/me", httpx.RequireAuth(signer, ok))
+	mux.HandleFunc("GET /api/profiles/{pid}/x", httpx.RequireAuth(signer, ok))
 
 	cases := []struct {
 		name   string
@@ -39,6 +40,7 @@ func TestRequireAuthProfileOwnership(t *testing.T) {
 		{"other profile", "/api/profiles/B/things", "Bearer " + token("A"), http.StatusForbidden},
 		{"token without profile", "/api/profiles/A/things", "Bearer " + token(""), http.StatusForbidden},
 		{"plain route without profile", "/api/auth/me", "Bearer " + token(""), http.StatusOK},
+		{"profile route with misnamed wildcard", "/api/profiles/A/x", "Bearer " + token("A"), http.StatusForbidden},
 		{"no token", "/api/profiles/A/things", "", http.StatusUnauthorized},
 		{"bad token", "/api/profiles/A/things", "Bearer nope", http.StatusUnauthorized},
 		{"bad token on other profile", "/api/profiles/B/things", "Bearer nope", http.StatusUnauthorized},

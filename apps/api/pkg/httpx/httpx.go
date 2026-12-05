@@ -70,13 +70,28 @@ func RequireAuth(signer *auth.Signer, next http.HandlerFunc) http.HandlerFunc {
 		ctx = context.WithValue(ctx, ContextProfileID, profileID)
 
 		// Profile-scoped routes may only be used with the token's own profile.
-		if want := r.PathValue("profileId"); want != "" && want != profileID {
+		// Fail closed: a profile route whose wildcard is not named
+		// profileId would otherwise skip the check.
+		want := r.PathValue("profileId")
+		if (want != "" && want != profileID) || (want == "" && isProfileRoute(r.Pattern)) {
 			apperror.Write(w, apperror.Forbidden("Access to this profile is forbidden"))
 			return
 		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}
+}
+
+// isProfileRoute reports whether a ServeMux pattern ("[METHOD ][HOST]/path")
+// has a path under /api/profiles/{.
+func isProfileRoute(pattern string) bool {
+	if i := strings.IndexByte(pattern, ' '); i >= 0 {
+		pattern = strings.TrimLeft(pattern[i+1:], " ")
+	}
+	if i := strings.IndexByte(pattern, '/'); i > 0 {
+		pattern = pattern[i:]
+	}
+	return strings.HasPrefix(pattern, "/api/profiles/{")
 }
 
 // JSONResponse writes a JSON response with the given status code and data.

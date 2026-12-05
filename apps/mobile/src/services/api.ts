@@ -854,7 +854,6 @@ export const authApi = {
 // ============= AI Planning Types =============
 
 export interface GeneratePlanRequest {
-  userProfileId: string;
   goal: WorkoutGoal;
   overrideDaysPerWeek?: number;
   overrideDurationMinutes?: number;
@@ -891,7 +890,6 @@ export interface GeneratedPlanResponse {
 
 export interface AcceptPlanRequest {
   planId: string;
-  userProfileId: string;
   workouts: GeneratedWorkout[];
 }
 

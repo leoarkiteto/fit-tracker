@@ -53,6 +53,7 @@ Run everything from the repository root; reach a sub-project with `pnpm --filter
 - **Errors carry their status** — Services return `*apperror.Error`; handlers render it with `apperror.Write` [apperror.go](apps/api/pkg/apperror/apperror.go:1)
 - **Go standard layout** — Entry point in `cmd/`, internal packages under `internal/`, shared infrastructure under `pkg/` [main.go](apps/api/cmd/api/main.go:1)
 - **API routing** — Profile-scoped resources at `/api/profiles/{profileId}/...`, auth at `/api/auth/...`, AI at `/api/ai/...` [config.ts](apps/mobile/src/services/config.ts:30)
+- **Profile ownership by `{profileId}`** — A token carries one profile. Every route under `/api/profiles/` must name its first wildcard `{profileId}` and wrap the handler in `httpx.RequireAuth`, which answers 403 when the path profile differs from the token's (and when the wildcard is named differently). Handlers outside that prefix take the profile from `httpx.ProfileID(r)`, never from the body or query. `routes_convention_test.go` enforces it; see [ADR 0006](docs/adr/0006-autorizacao-por-perfil-do-token.md) [httpx.go](apps/api/pkg/httpx/httpx.go:41)
 - **SQLite** — Backend uses SQLite (`fittracker.db`, git-ignored) via modernc.org/sqlite
 - **JWT auth** — Backend authenticates via JWT bearer tokens (golang-jwt/jwt/v5)
 - **Ollama AI** — AI features use Ollama (default `http://localhost:11434`, model configurable)

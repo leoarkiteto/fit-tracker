@@ -91,7 +91,6 @@ export const WorkoutPlanningScreen: React.FC = () => {
 
     try {
       const plan = await aiPlanningApi.generate({
-        userProfileId: profileId,
         goal,
         overrideDaysPerWeek: daysPerWeek,
         overrideEquipment: equipment,
@@ -117,7 +116,6 @@ export const WorkoutPlanningScreen: React.FC = () => {
     try {
       await aiPlanningApi.accept({
         planId: generatedPlan.planId,
-        userProfileId: profileId,
         workouts: generatedPlan.workouts,
       });
 
