@@ -2,6 +2,37 @@
 
 Linguagem do domínio do FitTracker. Cada termo traz, entre parênteses, o nome usado no código.
 
+## Treino e execução
+
+**Treino** (Workout)
+O plano: exercícios com séries, repetições, carga e descanso planejados, para certos dias da semana. Pode ser editado ou excluído a qualquer momento.
+_Evitar_: "ficha" quando se fala de uma ocorrência realizada.
+
+**Execução de treino** (Completed Workout)
+Uma ocorrência de um Treino feita em uma data, completa ou parcial: as Séries executadas, os Exercícios pulados, a duração e o Feedback do treino. Depois de finalizada, é imutável e continua existindo mesmo que o Treino seja editado ou excluído.
+_Evitar_: "treino concluído" (sugere que tudo foi feito), "sessão" (reservado para a Sessão em andamento).
+
+**Série executada** (Set Log)
+Uma série que o usuário de fato fez: as repetições e a carga realizadas, ao lado das que estavam planejadas para ela (uma série extra não tem valores planejados). Pode marcar que foi até a falha. Depois de registrada, não muda quando o treino é editado ou excluído.
+_Evitar_: "série concluída" para falar do registro, "set".
+
+**Série extra** (Extra Set)
+Série executada além das planejadas para o exercício.
+
+**Até a falha** (To Failure)
+Marca de uma Série executada em que o usuário não conseguiria fazer mais nenhuma repetição com boa execução.
+
+**Exercício pulado** (Skipped Exercise)
+Exercício do treino em que o usuário não fez nenhuma série antes de finalizar. Ele fica registrado como pulado, não some do histórico.
+
+**Feedback do treino** (Workout Feedback)
+Avaliação subjetiva do treino inteiro, dada pelo usuário ao finalizá-lo: leve, ok ou pesado. Fala da sensação, não da carga.
+_Evitar_: "RPE" (escala de esforço por série, que o FitTracker ainda não usa), "nota".
+
+**Sessão em andamento** (Active Session)
+Treino que o usuário começou e ainda não finalizou nem descartou. Sobrevive a fechar o app e pode ser retomada; guarda a forma do Treino no momento em que começou. Finalizá-la gera uma Execução de treino; descartá-la não deixa registro.
+_Evitar_: "treino aberto".
+
 ## Conta e acesso
 
 **Recuperação de senha** (Password Recovery)

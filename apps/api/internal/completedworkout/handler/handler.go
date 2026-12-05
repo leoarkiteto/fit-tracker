@@ -23,4 +23,10 @@ func Router(mux *http.ServeMux, signer *auth.Signer, svc *service.Service) {
 		"GET /api/profiles/{profileId}/completed-workouts/stats",
 		httpx.RequireAuth(signer, GetStats(svc)),
 	)
+	// "/stats" above is a literal segment and wins over this wildcard. There is
+	// deliberately no PUT, PATCH or DELETE: a finished execution is immutable.
+	mux.HandleFunc(
+		"GET /api/profiles/{profileId}/completed-workouts/{id}",
+		httpx.RequireAuth(signer, GetByID(svc)),
+	)
 }

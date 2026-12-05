@@ -4,6 +4,7 @@ package database
 import (
 	"database/sql"
 	"log"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -12,7 +13,7 @@ import (
 // InitDB opens the SQLite database at dataSourceName, configures the
 // connection pool and applies the schema.
 func InitDB(dataSourceName string) *sql.DB {
-	db, err := sql.Open("sqlite", dataSourceName)
+	db, err := sql.Open("sqlite", withForeignKeys(dataSourceName))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -21,18 +22,28 @@ func InitDB(dataSourceName string) *sql.DB {
 		log.Fatal(err)
 	}
 
-	// Enable foreign key enforcement (disabled by default in SQLite)
-	if _, err = db.Exec("PRAGMA foreign_keys = ON"); err != nil {
-		log.Fatalf("Error enabling foreign keys: %v", err)
-	}
-
 	// Connection pool configuration
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
 	createSchema(db)
+
+	if err = migrate(db, migrations); err != nil {
+		log.Fatalf("Error migrating schema: %v", err)
+	}
 	return db
+}
+
+// withForeignKeys adds the DSN pragma that makes the driver enable foreign key
+// enforcement (off by default in SQLite) on every connection it opens, not
+// just on one connection of the pool.
+func withForeignKeys(dataSourceName string) string {
+	separator := "?"
+	if strings.Contains(dataSourceName, "?") {
+		separator = "&"
+	}
+	return dataSourceName + separator + "_pragma=foreign_keys(1)"
 }
 
 func createSchema(db *sql.DB) {
