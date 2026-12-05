@@ -10,7 +10,7 @@ import (
 // Delete handles DELETE /api/profiles/{id}.
 func Delete(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := svc.Delete(r.Context(), r.PathValue("id")); err != nil {
+		if err := svc.Delete(r.Context(), r.PathValue("profileId")); err != nil {
 			apperror.Write(w, err)
 			return
 		}

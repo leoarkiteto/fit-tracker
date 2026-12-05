@@ -173,11 +173,20 @@ func TestListEmptyIsAnArray(t *testing.T) {
 func TestListOfAnotherProfilesWorkoutIs404(t *testing.T) {
 	f := newFixture(t)
 
-	// Treino B belongs to profile B, whichever profile the URL names.
-	for _, path := range []string{listPath(profileA, workoutB), listPath(profileB, workoutA), listPath(profileA, "missing")} {
+	// Treino B belongs to profile B, so it is unknown inside the caller's own profile.
+	for _, path := range []string{listPath(profileA, workoutB), listPath(profileA, "missing")} {
 		if got := f.do(http.MethodGet, path, true); got.status != http.StatusNotFound {
 			t.Errorf("GET %s status = %d, want 404 (body %s)", path, got.status, got.body)
 		}
+	}
+}
+
+func TestListUnderAnotherProfileIs403(t *testing.T) {
+	f := newFixture(t)
+
+	path := listPath(profileB, workoutA)
+	if got := f.do(http.MethodGet, path, true); got.status != http.StatusForbidden {
+		t.Errorf("GET %s status = %d, want 403 (body %s)", path, got.status, got.body)
 	}
 }
 
@@ -218,12 +227,14 @@ func TestAppliedErrors(t *testing.T) {
 
 	for _, path := range []string{
 		listPath(profileA, workoutB) + "/applied",
-		listPath(profileB, workoutA) + "/applied",
 		listPath(profileA, "missing") + "/applied",
 	} {
 		if got := f.do(http.MethodGet, path, true); got.status != http.StatusNotFound {
 			t.Errorf("GET %s status = %d, want 404 (body %s)", path, got.status, got.body)
 		}
+	}
+	if got := f.do(http.MethodGet, listPath(profileB, workoutA)+"/applied", true); got.status != http.StatusForbidden {
+		t.Errorf("another profile's applied status = %d, want 403", got.status)
 	}
 	if got := f.do(http.MethodGet, listPath(profileA, workoutA)+"/applied", false); got.status != http.StatusUnauthorized {
 		t.Errorf("without token status = %d, want 401", got.status)
@@ -303,13 +314,19 @@ func TestDecideUnknownOrForeignIs404(t *testing.T) {
 	paths := []string{
 		listPath(profileA, workoutA) + "/nope",
 		listPath(profileA, workoutB) + "/s1", // suggestion of another Treino
-		listPath(profileB, workoutA) + "/s1", // Treino of another profile
 	}
 	for _, path := range paths {
 		for _, action := range []string{"accept", "reject"} {
 			if got := f.do(http.MethodPost, path+"/"+action, true); got.status != http.StatusNotFound {
 				t.Errorf("POST %s/%s status = %d, want 404 (body %s)", path, action, got.status, got.body)
 			}
+		}
+	}
+	// Another profile's URL is refused before reaching the use case.
+	for _, action := range []string{"accept", "reject"} {
+		path := listPath(profileB, workoutA) + "/s1/" + action
+		if got := f.do(http.MethodPost, path, true); got.status != http.StatusForbidden {
+			t.Errorf("POST %s status = %d, want 403 (body %s)", path, got.status, got.body)
 		}
 	}
 	if w := f.weight(t); w != 10 {

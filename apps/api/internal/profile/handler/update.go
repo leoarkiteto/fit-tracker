@@ -20,7 +20,7 @@ func Update(svc *service.Service) http.HandlerFunc {
 			return
 		}
 
-		body.ID = r.PathValue("id")
+		body.ID = r.PathValue("profileId")
 
 		if err := svc.Update(r.Context(), &body); err != nil {
 			apperror.Write(w, err)

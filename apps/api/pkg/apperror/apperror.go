@@ -27,6 +27,9 @@ func BadRequest(message string) *Error { return New(http.StatusBadRequest, messa
 // Unauthorized maps to 401.
 func Unauthorized(message string) *Error { return New(http.StatusUnauthorized, message) }
 
+// Forbidden maps to 403.
+func Forbidden(message string) *Error { return New(http.StatusForbidden, message) }
+
 // NotFound maps to 404.
 func NotFound(message string) *Error { return New(http.StatusNotFound, message) }
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"fittracker-api/pkg/apperror"
 	"fittracker-api/pkg/auth"
 )
 
@@ -67,6 +68,12 @@ func RequireAuth(signer *auth.Signer, next http.HandlerFunc) http.HandlerFunc {
 
 		profileID, _ := (*claims)["profileId"].(string)
 		ctx = context.WithValue(ctx, ContextProfileID, profileID)
+
+		// Profile-scoped routes may only be used with the token's own profile.
+		if want := r.PathValue("profileId"); want != "" && want != profileID {
+			apperror.Write(w, apperror.Forbidden("Access to this profile is forbidden"))
+			return
+		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}

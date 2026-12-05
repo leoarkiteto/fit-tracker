@@ -318,8 +318,8 @@ func TestGetExecutionNotFound(t *testing.T) {
 	}
 	id := created.decode(t)["id"].(string)
 
-	if got := f.getExecution(profileB, id); got.status != http.StatusNotFound {
-		t.Errorf("other profile's execution status = %d, want 404 (body %s)", got.status, got.body)
+	if got := f.getExecution(profileB, id); got.status != http.StatusForbidden {
+		t.Errorf("other profile's execution status = %d, want 403 (body %s)", got.status, got.body)
 	}
 	if got := f.getExecution(profileA, id); got.status != http.StatusOK {
 		t.Errorf("own execution status = %d, want 200", got.status)
