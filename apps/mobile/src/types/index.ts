@@ -98,6 +98,9 @@ export interface Workout {
 // Feedback subjetivo do treino
 export type WorkoutFeedback = "light" | "ok" | "heavy";
 
+// Esforço do exercício: percepção da carga daquele exercício (opcional)
+export type ExerciseEffort = "easy" | "moderate" | "hard";
+
 // Série executada dentro de uma sessão
 export interface SessionSet {
   setNumber: number;
@@ -119,6 +122,8 @@ export interface SessionExercise {
   plannedWeight: number | null;
   restSeconds: number;
   sets: SessionSet[];
+  // Esforço informado após a última série planejada; null = não informado
+  effort: ExerciseEffort | null;
 }
 
 // Sessão em andamento (persistida no dispositivo)
@@ -149,6 +154,8 @@ export interface CompletedWorkoutDetail extends CompletedWorkoutRecord {
     name: string;
     muscleGroup: string;
     skipped: boolean;
+    effort: ExerciseEffort | null;
+    plannedSets: number | null;
     sets: (SessionSet & { id: string })[];
   }[];
 }
@@ -164,8 +171,27 @@ export interface CompleteWorkoutPayload {
     name: string;
     muscleGroup: string;
     skipped: boolean;
+    plannedSets: number;
+    effort?: ExerciseEffort;
     sets: SessionSet[];
   }[];
+}
+
+// Sugestão de ajuste de carga gerada ao concluir um treino
+export interface LoadSuggestion {
+  id: string;
+  workoutId: string;
+  exerciseId: string;
+  completedWorkoutId: string;
+  direction: "up" | "down";
+  reason: "easy_met" | "moderate_met_twice" | "hard_not_met";
+  previousWeight: number;
+  suggestedWeight: number;
+  plannedSets: number;
+  plannedReps: number;
+  state: "pending" | "accepted" | "rejected" | "discarded";
+  createdAt: string;
+  decidedAt: string | null;
 }
 
 // Dados de Bioimpedância

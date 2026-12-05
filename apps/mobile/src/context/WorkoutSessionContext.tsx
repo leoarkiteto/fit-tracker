@@ -11,6 +11,8 @@ import React, {
 import {
   ActiveSession,
   CompletedWorkoutRecord,
+  ExerciseEffort,
+  SessionExercise,
   SessionSet,
   Workout,
   WorkoutFeedback,
@@ -37,6 +39,23 @@ export const isNoSetsRecordedError = (
   err: unknown
 ): err is NoSetsRecordedError => err instanceof NoSetsRecordedError;
 
+// Normaliza uma sessão persistida: sessões antigas não têm `effort`
+const EFFORT_VALUES: ExerciseEffort[] = ["easy", "moderate", "hard"];
+const normalizeSession = (stored: ActiveSession): ActiveSession => ({
+  ...stored,
+  exercises: stored.exercises.map((e) => ({
+    ...e,
+    effort: EFFORT_VALUES.includes(e.effort as ExerciseEffort)
+      ? (e.effort as ExerciseEffort)
+      : null,
+  })),
+});
+
+// Só exercícios com carga planejada recebem esforço
+export const hasPlannedLoad = (
+  exercise: Pick<SessionExercise, "plannedWeight">
+): boolean => exercise.plannedWeight !== null && exercise.plannedWeight > 0;
+
 type SetPatch = Partial<Pick<SessionSet, "reps" | "weight" | "toFailure">>;
 
 interface WorkoutSessionContextType {
@@ -53,6 +72,11 @@ interface WorkoutSessionContextType {
     exerciseId: string,
     setNumber: number,
     patch: SetPatch
+  ) => Promise<void>;
+  // Define ou limpa (null) o esforço do exercício; persiste com a sessão
+  setEffort: (
+    exerciseId: string,
+    effort: ExerciseEffort | null
   ) => Promise<void>;
   discardSession: () => Promise<void>;
   // Rejeita com NoSetsRecordedError (sem requisição) se não há séries; em erro
@@ -127,7 +151,10 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
 
     enqueue(async () => {
       const stored = await loadActiveSession();
-      const next = stored && stored.profileId === profileId ? stored : null;
+      const next =
+        stored && stored.profileId === profileId
+          ? normalizeSession(stored)
+          : null;
       sessionRef.current = next;
       setSession(next);
     })
@@ -166,6 +193,7 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
           plannedWeight: e.weight,
           restSeconds: e.restSeconds,
           sets: [],
+          effort: null,
         })),
       };
       return commit(() => next);
@@ -220,6 +248,28 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
     [commit]
   );
 
+  const setEffort = useCallback(
+    (exerciseId: string, effort: ExerciseEffort | null) =>
+      commit((prev) => {
+        if (!prev) throw new Error("Nenhuma sessão em andamento.");
+        const exercise = prev.exercises.find((e) => e.exerciseId === exerciseId);
+        if (!exercise) {
+          throw new Error("Exercício não pertence à sessão em andamento.");
+        }
+        if (effort !== null && !hasPlannedLoad(exercise)) {
+          throw new Error("Exercício sem carga planejada não recebe esforço.");
+        }
+        if (exercise.effort === effort) return prev;
+        return {
+          ...prev,
+          exercises: prev.exercises.map((e) =>
+            e.exerciseId === exerciseId ? { ...e, effort } : e
+          ),
+        };
+      }),
+    [commit]
+  );
+
   const discardSession = useCallback(() => commit(() => null), [commit]);
 
   const finishSession = useCallback(
@@ -244,13 +294,24 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
           durationSeconds,
           sessionId: current.id,
           feedback,
-          exercises: current.exercises.map((e) => ({
-            exerciseId: e.exerciseId,
-            name: e.name,
-            muscleGroup: e.muscleGroup,
-            skipped: e.sets.length === 0,
-            sets: e.sets,
-          })),
+          exercises: current.exercises.map((e) => {
+            const skipped = e.sets.length === 0;
+            // O servidor recusa esforço em exercício pulado ou sem carga planejada
+            const sendEffort =
+              e.effort !== null &&
+              !skipped &&
+              hasPlannedLoad(e) &&
+              e.sets.some((s) => !s.isExtra && s.plannedWeight !== null);
+            return {
+              exerciseId: e.exerciseId,
+              name: e.name,
+              muscleGroup: e.muscleGroup,
+              skipped,
+              plannedSets: e.plannedSets,
+              ...(sendEffort && e.effort !== null ? { effort: e.effort } : {}),
+              sets: e.sets,
+            };
+          }),
         });
 
         // Só depois que o registro voltou: limpa estado e armazenamento.
@@ -281,6 +342,7 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
       startSession,
       recordSet,
       updateSet,
+      setEffort,
       discardSession,
       finishSession,
     }),
@@ -290,6 +352,7 @@ export const WorkoutSessionProvider: React.FC<{ children: ReactNode }> = ({
       startSession,
       recordSet,
       updateSet,
+      setEffort,
       discardSession,
       finishSession,
     ]

@@ -75,6 +75,22 @@ export const API_ENDPOINTS = {
   completedWorkout: (profileId: string, id: string) =>
     `/api/profiles/${profileId}/completed-workouts/${id}`,
 
+  // Load suggestions
+  loadSuggestions: (profileId: string, workoutId: string) =>
+    `/api/profiles/${profileId}/workouts/${workoutId}/load-suggestions`,
+  acceptLoadSuggestion: (
+    profileId: string,
+    workoutId: string,
+    suggestionId: string
+  ) =>
+    `/api/profiles/${profileId}/workouts/${workoutId}/load-suggestions/${suggestionId}/accept`,
+  rejectLoadSuggestion: (
+    profileId: string,
+    workoutId: string,
+    suggestionId: string
+  ) =>
+    `/api/profiles/${profileId}/workouts/${workoutId}/load-suggestions/${suggestionId}/reject`,
+
   // AI Planning
   aiPlanningGenerate: "/api/ai/planning/generate",
   aiPlanningPreview: (planId: string) => `/api/ai/planning/preview/${planId}`,

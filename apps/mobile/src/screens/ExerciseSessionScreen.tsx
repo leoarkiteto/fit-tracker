@@ -19,11 +19,14 @@ import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 
-import { useWorkoutSession } from "../context/WorkoutSessionContext";
-import { Button } from "../components";
+import {
+  useWorkoutSession,
+  hasPlannedLoad,
+} from "../context/WorkoutSessionContext";
+import { Button, EffortPicker, EFFORT_OPTIONS } from "../components";
 import { colors, spacing, borderRadius, typography } from "../theme";
 import { RootStackParamList } from "../navigation/types";
-import { MUSCLE_GROUPS, SessionSet } from "../types";
+import { ExerciseEffort, MUSCLE_GROUPS, SessionSet } from "../types";
 
 type ExerciseSessionScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -63,7 +66,8 @@ const INVALID_VALUES_MESSAGE =
 export const ExerciseSessionScreen: React.FC = () => {
   const navigation = useNavigation<ExerciseSessionScreenNavigationProp>();
   const route = useRoute<ExerciseSessionScreenRouteProp>();
-  const { activeSession, recordSet, updateSet } = useWorkoutSession();
+  const { activeSession, recordSet, updateSet, setEffort } =
+    useWorkoutSession();
 
   // O exercício vem sempre do snapshot da sessão, nunca do treino
   const exercise = activeSession?.exercises.find(
@@ -92,6 +96,12 @@ export const ExerciseSessionScreen: React.FC = () => {
   const [returning, setReturning] = useState(false);
   const returnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
+
+  // Esforço do exercício: pergunta após a última série planejada (com carga)
+  // e pode ser reaberto pela tela de série concluída
+  const [effortPickerVisible, setEffortPickerVisible] = useState(false);
+  // Voltar ao treino sozinho quando o seletor, aberto após a última série, fechar
+  const returnAfterEffortRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -152,11 +162,51 @@ export const ExerciseSessionScreen: React.FC = () => {
   };
 
   const cancelAutoReturn = () => {
+    returnAfterEffortRef.current = false;
     if (returnTimerRef.current !== null) {
       clearTimeout(returnTimerRef.current);
       returnTimerRef.current = null;
     }
     setReturning(false);
+  };
+
+  // Volta ao treino sozinho após ~1,5 s
+  const startAutoReturn = () => {
+    if (returnTimerRef.current !== null) {
+      clearTimeout(returnTimerRef.current);
+    }
+    setReturning(true);
+    returnTimerRef.current = setTimeout(() => {
+      returnTimerRef.current = null;
+      setReturning(false);
+      navigation.goBack();
+    }, AUTO_RETURN_MS);
+  };
+
+  const closeEffortPicker = () => {
+    setEffortPickerVisible(false);
+    if (returnAfterEffortRef.current) {
+      returnAfterEffortRef.current = false;
+      if (mountedRef.current) startAutoReturn();
+    }
+  };
+
+  const handleEffortSelect = async (effort: ExerciseEffort | null) => {
+    if (!exercise) return;
+    try {
+      await setEffort(exercise.exerciseId, effort);
+    } catch (err) {
+      Alert.alert(
+        "Não foi possível salvar o esforço",
+        err instanceof Error ? err.message : "Tente novamente."
+      );
+    }
+    closeEffortPicker();
+  };
+
+  const openEffortPicker = () => {
+    cancelAutoReturn();
+    setEffortPickerVisible(true);
   };
 
   const handleExit = () => {
@@ -199,17 +249,15 @@ export const ExerciseSessionScreen: React.FC = () => {
         setSessionPhase("resting");
       }
 
-      // Última série planejada: volta ao treino sozinho após ~1,5 s
+      // Última série planejada: com carga planejada, pergunta o esforço antes
+      // de voltar; sem carga, volta ao treino sozinho
       if (finishedPlanned && mountedRef.current) {
-        if (returnTimerRef.current !== null) {
-          clearTimeout(returnTimerRef.current);
+        if (hasPlannedLoad(exercise)) {
+          returnAfterEffortRef.current = true;
+          setEffortPickerVisible(true);
+        } else {
+          startAutoReturn();
         }
-        setReturning(true);
-        returnTimerRef.current = setTimeout(() => {
-          returnTimerRef.current = null;
-          setReturning(false);
-          navigation.goBack();
-        }, AUTO_RETURN_MS);
       }
     } catch (err) {
       Alert.alert(
@@ -451,6 +499,22 @@ export const ExerciseSessionScreen: React.FC = () => {
               )}
             </View>
 
+            {hasPlannedLoad(exercise) && (
+              <TouchableOpacity
+                style={styles.effortButton}
+                onPress={openEffortPicker}
+                activeOpacity={0.7}
+                accessibilityLabel="Esforço do exercício"
+              >
+                <Text style={styles.effortButtonLabel}>Esforço do exercício</Text>
+                <Text style={styles.effortButtonValue}>
+                  {EFFORT_OPTIONS.find((o) => o.key === exercise.effort)?.label ??
+                    "Não informado"}
+                </Text>
+                <Ionicons name="pencil" size={16} color="rgba(255,255,255,0.7)" />
+              </TouchableOpacity>
+            )}
+
             <View style={styles.actions}>
               <TouchableOpacity
                 style={styles.extraButton}
@@ -471,6 +535,13 @@ export const ExerciseSessionScreen: React.FC = () => {
           {exitButton}
         </LinearGradient>
         {renderEditModal()}
+        <EffortPicker
+          visible={effortPickerVisible}
+          exerciseName={exercise.name}
+          current={exercise.effort}
+          onSelect={handleEffortSelect}
+          onClose={closeEffortPicker}
+        />
       </View>
     );
   }
@@ -690,6 +761,28 @@ const styles = StyleSheet.create({
     fontSize: typography.lg,
     fontWeight: typography.semibold,
     color: colors.white,
+  },
+  effortButton: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+  },
+  effortButtonLabel: {
+    fontSize: typography.md,
+    fontWeight: typography.bold,
+    color: colors.white,
+  },
+  effortButtonValue: {
+    flex: 1,
+    fontSize: typography.sm,
+    color: "rgba(255,255,255,0.8)",
+    textAlign: "right",
   },
   setsList: {
     alignSelf: "stretch",

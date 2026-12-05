@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -10,7 +10,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import {
+  useNavigation,
+  useRoute,
+  useFocusEffect,
+  RouteProp,
+} from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { useApp } from "../context/AppContext";
@@ -19,13 +24,21 @@ import { useDiscardSessionAndLeave } from "../hooks";
 import {
   Button,
   Card,
+  LoadSuggestionBanner,
   RecentExecutions,
   WorkoutHero,
   WorkoutSessionView,
 } from "../components";
 import { colors, spacing, borderRadius, typography } from "../theme";
 import { RootStackParamList } from "../navigation/types";
-import { WORKOUT_GOALS, DAYS_OF_WEEK, MUSCLE_GROUPS } from "../types";
+import {
+  WORKOUT_GOALS,
+  DAYS_OF_WEEK,
+  MUSCLE_GROUPS,
+  LoadSuggestion,
+} from "../types";
+import { ApiError, loadSuggestionsApi } from "../services/api";
+import { formatWeightKg } from "../utils";
 
 const RESUME_PROMPT_AFTER_MS = 12 * 60 * 60 * 1000;
 
@@ -50,7 +63,8 @@ type WorkoutDetailScreenRouteProp = RouteProp<
 export const WorkoutDetailScreen: React.FC = () => {
   const navigation = useNavigation<WorkoutDetailScreenNavigationProp>();
   const route = useRoute<WorkoutDetailScreenRouteProp>();
-  const { workouts, deleteWorkout, isWorkoutCompletedToday } = useApp();
+  const { profileId, workouts, deleteWorkout, isWorkoutCompletedToday, refreshData } =
+    useApp();
   const {
     activeSession,
     isRestoring,
@@ -77,6 +91,76 @@ export const WorkoutDetailScreen: React.FC = () => {
   const startedHereRef = useRef(false);
 
   const { discardAndLeave } = useDiscardSessionAndLeave(!!workout);
+
+  // Sugestões de carga pendentes, por exercício
+  const [suggestions, setSuggestions] = useState<LoadSuggestion[]>([]);
+  const [busySuggestionId, setBusySuggestionId] = useState<string | null>(null);
+
+  const loadSuggestions = useCallback(async (): Promise<void> => {
+    if (!profileId) return;
+    try {
+      setSuggestions(await loadSuggestionsApi.list(profileId, workoutId));
+    } catch (err) {
+      // Sugestões são opcionais: falha ao buscar não bloqueia a tela
+      console.error("Error loading load suggestions:", err);
+    }
+  }, [profileId, workoutId]);
+
+  // Ao voltar de um treino finalizado, mostra as sugestões recém-criadas
+  useFocusEffect(
+    useCallback(() => {
+      loadSuggestions();
+    }, [loadSuggestions])
+  );
+
+  // O fim da sessão acontece nesta mesma tela (sem perder/ganhar foco), então
+  // busca de novo quando a sessão deste treino sai de ativa para nenhuma.
+  // finishSession só limpa a sessão depois que o servidor gravou a execução.
+  const hasSession = session !== null;
+  const hadSessionRef = useRef(hasSession);
+  useEffect(() => {
+    if (hadSessionRef.current && !hasSession) {
+      loadSuggestions();
+    }
+    hadSessionRef.current = hasSession;
+  }, [hasSession, loadSuggestions]);
+
+  const handleSuggestionDecision = async (
+    suggestion: LoadSuggestion,
+    decision: "accept" | "reject"
+  ) => {
+    if (!profileId || busySuggestionId) return;
+    setBusySuggestionId(suggestion.id);
+    try {
+      if (decision === "accept") {
+        await loadSuggestionsApi.accept(profileId, workoutId, suggestion.id);
+        // Atualiza a carga planejada exibida no card do exercício
+        await refreshData();
+      } else {
+        await loadSuggestionsApi.reject(profileId, workoutId, suggestion.id);
+      }
+      setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
+    } catch (err) {
+      const conflict = err instanceof ApiError && err.status === 409;
+      Alert.alert(
+        conflict
+          ? "Sugestão indisponível"
+          : decision === "accept"
+            ? "Não foi possível aceitar a sugestão"
+            : "Não foi possível recusar a sugestão",
+        conflict
+          ? "Esta sugestão não está mais válida (já foi decidida ou a carga do exercício mudou)."
+          : err instanceof Error
+            ? err.message
+            : "Tente novamente."
+      );
+      if (conflict) {
+        await Promise.all([loadSuggestions(), refreshData()]);
+      }
+    } finally {
+      setBusySuggestionId(null);
+    }
+  };
 
   // Pergunta, uma vez por sessão, se quer continuar ao abrir o treino
   useEffect(() => {
@@ -332,28 +416,48 @@ export const WorkoutDetailScreen: React.FC = () => {
 
           {workout?.exercises.map((exercise, index) => {
             const muscleGroup = getMuscleGroupInfo(exercise.muscleGroup);
+            const suggestion = suggestions.find(
+              (s) => s.exerciseId === exercise.id
+            );
 
             return (
               <View
                 key={exercise.id || `exercise-${index}`}
                 style={styles.exerciseCard}
               >
-                <View
-                  style={[
-                    styles.exerciseNumber,
-                    { backgroundColor: muscleGroup?.color || colors.primary },
-                  ]}
-                >
-                  <Text style={styles.exerciseNumberText}>{index + 1}</Text>
+                <View style={styles.exerciseRow}>
+                  <View
+                    style={[
+                      styles.exerciseNumber,
+                      { backgroundColor: muscleGroup?.color || colors.primary },
+                    ]}
+                  >
+                    <Text style={styles.exerciseNumberText}>{index + 1}</Text>
+                  </View>
+
+                  <View style={styles.exerciseInfo}>
+                    <Text style={styles.exerciseName}>{exercise.name}</Text>
+                    <Text style={styles.exerciseDetails}>
+                      {muscleGroup?.label} • {exercise.sets}×{exercise.reps}
+                      {exercise.weight
+                        ? ` • ${formatWeightKg(exercise.weight)}`
+                        : ""}
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={styles.exerciseInfo}>
-                  <Text style={styles.exerciseName}>{exercise.name}</Text>
-                  <Text style={styles.exerciseDetails}>
-                    {muscleGroup?.label} • {exercise.sets}×{exercise.reps}
-                    {exercise.weight ? ` • ${exercise.weight}kg` : ""}
-                  </Text>
-                </View>
+                {suggestion && (
+                  <LoadSuggestionBanner
+                    suggestion={suggestion}
+                    busy={busySuggestionId !== null}
+                    onAccept={() =>
+                      handleSuggestionDecision(suggestion, "accept")
+                    }
+                    onReject={() =>
+                      handleSuggestionDecision(suggestion, "reject")
+                    }
+                  />
+                )}
               </View>
             );
           })}
@@ -446,12 +550,14 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   exerciseCard: {
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm,
+  },
+  exerciseRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   exerciseNumber: {
     width: 40,

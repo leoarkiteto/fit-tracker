@@ -16,6 +16,8 @@ import {
   CompletedWorkoutRecord,
   CompletedWorkoutDetail,
   CompleteWorkoutPayload,
+  ExerciseEffort,
+  LoadSuggestion,
 } from "../types";
 import { generateId } from "../utils/generateId";
 
@@ -101,6 +103,8 @@ interface ApiCompletedWorkoutExercise {
   name: string;
   muscleGroup: string;
   skipped: boolean;
+  effort?: string | null;
+  plannedSets?: number | null;
   sets: ApiCompletedWorkoutSet[] | null;
 }
 
@@ -573,6 +577,8 @@ const convertApiCompletedWorkoutDetail = (
     name: e.name,
     muscleGroup: e.muscleGroup,
     skipped: e.skipped,
+    effort: (e.effort ?? null) as ExerciseEffort | null,
+    plannedSets: e.plannedSets ?? null,
     sets: (e.sets ?? []).map((s) => ({
       id: s.id,
       setNumber: s.setNumber,
@@ -632,6 +638,40 @@ export const completedWorkoutsApi = {
       method: "DELETE",
     });
   },
+};
+
+// ============= Load Suggestions API =============
+
+export const loadSuggestionsApi = {
+  list: async (
+    profileId: string,
+    workoutId: string
+  ): Promise<LoadSuggestion[]> => {
+    const data = await fetchApi<LoadSuggestion[] | null>(
+      API_ENDPOINTS.loadSuggestions(profileId, workoutId)
+    );
+    return data ?? [];
+  },
+
+  accept: (
+    profileId: string,
+    workoutId: string,
+    suggestionId: string
+  ): Promise<LoadSuggestion> =>
+    fetchApi<LoadSuggestion>(
+      API_ENDPOINTS.acceptLoadSuggestion(profileId, workoutId, suggestionId),
+      { method: "POST" }
+    ),
+
+  reject: (
+    profileId: string,
+    workoutId: string,
+    suggestionId: string
+  ): Promise<LoadSuggestion> =>
+    fetchApi<LoadSuggestion>(
+      API_ENDPOINTS.rejectLoadSuggestion(profileId, workoutId, suggestionId),
+      { method: "POST" }
+    ),
 };
 
 // ============= Health Check =============

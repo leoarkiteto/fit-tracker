@@ -9,6 +9,8 @@ export { WorkoutCard } from "./WorkoutCard";
 export { WorkoutCalendar } from "./WorkoutCalendar";
 export { SocialLoginButtons } from "./SocialLoginButtons";
 export { FeedbackModal } from "./FeedbackModal";
+export { EffortPicker, EFFORT_OPTIONS } from "./EffortPicker";
+export { LoadSuggestionBanner } from "./LoadSuggestionBanner";
 export { RecentExecutions } from "./RecentExecutions";
 export { WorkoutHero } from "./WorkoutHero";
 export type { WorkoutHeroStat } from "./WorkoutHero";
