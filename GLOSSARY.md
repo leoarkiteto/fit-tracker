@@ -5,7 +5,7 @@ Linguagem do domínio do FitTracker. Cada termo traz, entre parênteses, o nome 
 ## Treino e execução
 
 **Treino** (Workout)
-O plano: exercícios com séries, repetições, carga e descanso planejados, para certos dias da semana. Pode ser editado ou excluído a qualquer momento.
+O plano: exercícios com séries, repetições, carga e descanso planejados, para certos dias da semana. Pode ser editado ou excluído a qualquer momento. Editar o Treino preserva a identidade dos exercícios que continuam nele, mesmo renomeados, para que o histórico e a Progressão de carga continuem ligados a eles.
 _Evitar_: "ficha" quando se fala de uma ocorrência realizada.
 
 **Execução de treino** (Completed Workout)
@@ -28,6 +28,27 @@ Exercício do treino em que o usuário não fez nenhuma série antes de finaliza
 **Feedback do treino** (Workout Feedback)
 Avaliação subjetiva do treino inteiro, dada pelo usuário ao finalizá-lo: leve, ok ou pesado. Fala da sensação, não da carga.
 _Evitar_: "RPE" (escala de esforço por série, que o FitTracker ainda não usa), "nota".
+
+**Esforço do exercício** (Exercise Effort)
+Avaliação do usuário sobre a carga de um exercício com carga, dada logo depois da última série planejada: fácil, moderado ou difícil. É opcional e fala da carga daquele exercício, não do treino inteiro; não substitui o Feedback do treino.
+_Evitar_: "feedback do exercício" (confunde com o Feedback do treino), "RPE".
+
+## Progressão de carga
+
+**Progressão de carga** (Load Progression)
+Ajuste gradual da carga planejada de um exercício de um Treino, a partir das Execuções desse exercício e do Esforço do exercício. Acontece por Sugestões de carga que o usuário aceita ou recusa; o FitTracker nunca muda o Treino sozinho.
+
+**Série cumprida** (Met Set)
+Série planejada que foi executada com pelo menos as repetições e pelo menos a carga planejadas. Séries extras nunca contam.
+_Evitar_: "série concluída" (qualquer série registrada).
+
+**Passo de carga** (Load Step)
+Quanto uma Sugestão de carga sobe ou desce: 2,5 kg para exercícios de membros superiores e abdômen, 5 kg para pernas e glúteos.
+_Evitar_: "incremento" quando se fala de redução.
+
+**Sugestão de carga** (Load Suggestion)
+Proposta de subir ou descer um Passo de carga na carga planejada de um exercício de um Treino, gerada ao finalizar uma Execução, com o motivo. Fica pendente até o usuário aceitar (a carga planejada do Treino muda) ou recusar (nada muda). É descartada quando uma Execução mais nova gera outra sugestão para o mesmo exercício, ou quando a carga, as séries ou as repetições desse exercício são editadas, ou quando ele é excluído. Manter a carga não gera Sugestão de carga.
+_Evitar_: "recomendação", "meta".
 
 **Sessão em andamento** (Active Session)
 Treino que o usuário começou e ainda não finalizou nem descartou. Sobrevive a fechar o app e pode ser retomada; guarda a forma do Treino no momento em que começou. Finalizá-la gera uma Execução de treino; descartá-la não deixa registro.
