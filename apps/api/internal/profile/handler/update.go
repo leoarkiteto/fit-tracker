@@ -10,7 +10,7 @@ import (
 	"fittracker-api/pkg/httpx"
 )
 
-// Update handles PUT /api/profiles/{id}. As before, the response echoes the
+// Update handles PUT /api/profiles/{profileId}. As before, the response echoes the
 // submitted body with the id from the path.
 func Update(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

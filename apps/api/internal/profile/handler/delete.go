@@ -7,7 +7,7 @@ import (
 	"fittracker-api/pkg/apperror"
 )
 
-// Delete handles DELETE /api/profiles/{id}.
+// Delete handles DELETE /api/profiles/{profileId}.
 func Delete(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := svc.Delete(r.Context(), r.PathValue("profileId")); err != nil {

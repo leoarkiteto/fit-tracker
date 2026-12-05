@@ -27,39 +27,6 @@ func NewProfileRepository(db *sql.DB) *ProfileRepository {
 	return &ProfileRepository{db: db}
 }
 
-// GetAll returns every profile.
-func (r *ProfileRepository) GetAll(ctx context.Context) ([]profile.Profile, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+profileColumns+` FROM UserProfiles`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var profiles []profile.Profile
-	for rows.Next() {
-		var p profile.Profile
-		err := rows.Scan(
-			&p.ID,
-			&p.Name,
-			&p.Age,
-			&p.Height,
-			&p.CurrentWeight,
-			&p.GoalWeight,
-			&p.AvatarURL,
-			&p.ExperienceLevel,
-			&p.AvailableDaysPerWeek,
-			&p.PreferredWorkoutDuration,
-			&p.EquipmentType,
-		)
-		if err != nil {
-			return nil, err
-		}
-		profiles = append(profiles, p)
-	}
-
-	return profiles, rows.Err()
-}
-
 // GetByID returns a profile by id.
 func (r *ProfileRepository) GetByID(ctx context.Context, id string) (*profile.Profile, bool, error) {
 	var p profile.Profile

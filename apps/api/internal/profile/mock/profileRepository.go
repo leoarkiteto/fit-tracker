@@ -11,7 +11,6 @@ import (
 // ProfileRepository is an in-memory profile.Repository. Set any Err field to
 // force that call to fail; the counters record what the service did.
 type ProfileRepository struct {
-	GetAllErr  error
 	GetByIDErr error
 	UpdateErr  error
 	DeleteErr  error
@@ -33,25 +32,6 @@ func NewProfileRepository() *ProfileRepository {
 func (r *ProfileRepository) Seed(p *profile.Profile) {
 	stored := *p
 	r.profiles[p.ID] = &stored
-}
-
-// GetAll returns every stored profile, or a nil slice when there is none — the
-// same shape the SQL implementation returns for an empty table.
-func (r *ProfileRepository) GetAll(_ context.Context) ([]profile.Profile, error) {
-	if r.GetAllErr != nil {
-		return nil, r.GetAllErr
-	}
-
-	if len(r.profiles) == 0 {
-		return nil, nil
-	}
-
-	profiles := make([]profile.Profile, 0, len(r.profiles))
-	for _, p := range r.profiles {
-		profiles = append(profiles, *p)
-	}
-
-	return profiles, nil
 }
 
 // GetByID returns the profile with the given id.

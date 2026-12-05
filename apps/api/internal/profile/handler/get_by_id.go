@@ -8,7 +8,7 @@ import (
 	"fittracker-api/pkg/httpx"
 )
 
-// GetByID handles GET /api/profiles/{id}.
+// GetByID handles GET /api/profiles/{profileId}.
 func GetByID(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		result, err := svc.GetByID(r.Context(), r.PathValue("profileId"))
