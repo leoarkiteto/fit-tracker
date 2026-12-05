@@ -95,6 +95,79 @@ export interface Workout {
   completedAt?: string;
 }
 
+// Feedback subjetivo do treino
+export type WorkoutFeedback = "light" | "ok" | "heavy";
+
+// Série executada dentro de uma sessão
+export interface SessionSet {
+  setNumber: number;
+  plannedReps: number | null;
+  plannedWeight: number | null;
+  reps: number;
+  weight: number | null;
+  toFailure: boolean;
+  isExtra: boolean;
+}
+
+// Exercício do snapshot da sessão em andamento
+export interface SessionExercise {
+  exerciseId: string;
+  name: string;
+  muscleGroup: MuscleGroup;
+  plannedSets: number;
+  plannedReps: number;
+  plannedWeight: number | null;
+  restSeconds: number;
+  sets: SessionSet[];
+}
+
+// Sessão em andamento (persistida no dispositivo)
+export interface ActiveSession {
+  id: string;
+  profileId: string;
+  workoutId: string;
+  workoutName: string;
+  startedAt: string;
+  exercises: SessionExercise[];
+}
+
+// Execução de treino concluída (resumo)
+export interface CompletedWorkoutRecord {
+  id: string;
+  workoutId: string;
+  completedAt: string;
+  durationSeconds: number;
+  feedback: WorkoutFeedback | null;
+}
+
+// Execução de treino concluída (detalhe com exercícios e séries)
+export interface CompletedWorkoutDetail extends CompletedWorkoutRecord {
+  exercises: {
+    id: string;
+    exerciseId: string | null;
+    position: number;
+    name: string;
+    muscleGroup: string;
+    skipped: boolean;
+    sets: (SessionSet & { id: string })[];
+  }[];
+}
+
+// Corpo do POST de conclusão de treino
+export interface CompleteWorkoutPayload {
+  workoutId: string;
+  durationSeconds: number;
+  sessionId?: string;
+  feedback?: WorkoutFeedback;
+  exercises?: {
+    exerciseId: string | null;
+    name: string;
+    muscleGroup: string;
+    skipped: boolean;
+    sets: SessionSet[];
+  }[];
+}
+
 // Dados de Bioimpedância
 export interface BioimpedanceData {
   id: string;

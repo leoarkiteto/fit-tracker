@@ -6,6 +6,7 @@ import {
   WorkoutFormScreen,
   WorkoutDetailScreen,
   ExerciseSessionScreen,
+  ExecutionDetailScreen,
   BioimpedanceFormScreen,
   BioimpedanceHistoryScreen,
   WaterScreen,
@@ -42,6 +43,7 @@ export const RootNavigator: React.FC = () => {
           gestureEnabled: false,
         }}
       />
+      <Stack.Screen name="ExecutionDetail" component={ExecutionDetailScreen} />
       <Stack.Screen
         name="BioimpedanceForm"
         component={BioimpedanceFormScreen}

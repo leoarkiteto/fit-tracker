@@ -8,3 +8,8 @@ export { ExerciseCard } from "./ExerciseCard";
 export { WorkoutCard } from "./WorkoutCard";
 export { WorkoutCalendar } from "./WorkoutCalendar";
 export { SocialLoginButtons } from "./SocialLoginButtons";
+export { FeedbackModal } from "./FeedbackModal";
+export { RecentExecutions } from "./RecentExecutions";
+export { WorkoutHero } from "./WorkoutHero";
+export type { WorkoutHeroStat } from "./WorkoutHero";
+export { WorkoutSessionView } from "./WorkoutSessionView";

@@ -3,6 +3,7 @@ export { WorkoutsScreen } from "./WorkoutsScreen";
 export { WorkoutFormScreen } from "./WorkoutFormScreen";
 export { WorkoutDetailScreen } from "./WorkoutDetailScreen";
 export { ExerciseSessionScreen } from "./ExerciseSessionScreen";
+export { ExecutionDetailScreen } from "./ExecutionDetailScreen";
 export { BioimpedanceFormScreen } from "./BioimpedanceFormScreen";
 export { BioimpedanceHistoryScreen } from "./BioimpedanceHistoryScreen";
 export { WaterScreen } from "./WaterScreen";

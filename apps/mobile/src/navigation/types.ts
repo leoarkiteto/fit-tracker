@@ -17,7 +17,8 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<TabParamList>;
   WorkoutForm: { workoutId?: string };
   WorkoutDetail: { workoutId: string };
-  ExerciseSession: { workoutId: string; exerciseId: string };
+  ExerciseSession: { exerciseId: string };
+  ExecutionDetail: { executionId: string };
   BioimpedanceForm: { bioimpedanceId?: string };
   BioimpedanceHistory: undefined;
   Water: undefined;

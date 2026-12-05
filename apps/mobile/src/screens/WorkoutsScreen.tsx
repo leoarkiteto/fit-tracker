@@ -13,6 +13,7 @@ import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { useApp } from "../context/AppContext";
+import { useWorkoutSession } from "../context/WorkoutSessionContext";
 import { WorkoutCard, Card } from "../components";
 import { colors, spacing, borderRadius, typography } from "../theme";
 import { RootStackParamList } from "../navigation/types";
@@ -23,7 +24,8 @@ type WorkoutsScreenNavigationProp =
 
 export const WorkoutsScreen: React.FC = () => {
   const navigation = useNavigation<WorkoutsScreenNavigationProp>();
-  const { workouts, completeWorkout, refreshData } = useApp();
+  const { workouts, refreshData } = useApp();
+  const { activeSession } = useWorkoutSession();
   const [filterGoal, setFilterGoal] = useState<WorkoutGoal | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -37,8 +39,8 @@ export const WorkoutsScreen: React.FC = () => {
     ? workouts.filter((w) => w.goal === filterGoal)
     : workouts;
 
-  const handleStartWorkout = async (workoutId: string) => {
-    await completeWorkout(workoutId, 0);
+  const handleStartWorkout = (workoutId: string) => {
+    navigation.navigate("WorkoutDetail", { workoutId });
   };
 
   return (
@@ -53,6 +55,25 @@ export const WorkoutsScreen: React.FC = () => {
           <Ionicons name="add" size={24} color={colors.white} />
         </TouchableOpacity>
       </View>
+
+      {/* Treino em andamento */}
+      {activeSession && (
+        <TouchableOpacity
+          style={styles.sessionBanner}
+          activeOpacity={0.8}
+          onPress={() =>
+            navigation.navigate("WorkoutDetail", {
+              workoutId: activeSession.workoutId,
+            })
+          }
+        >
+          <Ionicons name="play-circle" size={22} color={colors.white} />
+          <Text style={styles.sessionBannerText} numberOfLines={1}>
+            Treino em andamento: {activeSession.workoutName}
+          </Text>
+          <Text style={styles.sessionBannerAction}>· Continuar</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Filters */}
       <ScrollView
@@ -176,6 +197,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  sessionBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.primary,
+  },
+  sessionBannerText: {
+    flexShrink: 1,
+    fontSize: typography.md,
+    fontWeight: typography.semibold,
+    color: colors.white,
+  },
+  sessionBannerAction: {
+    fontSize: typography.md,
+    fontWeight: typography.bold,
+    color: colors.white,
   },
   filtersContainer: {
     flexGrow: 0,

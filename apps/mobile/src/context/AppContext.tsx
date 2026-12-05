@@ -6,13 +6,18 @@ import React, {
   ReactNode,
   useCallback,
 } from "react";
-import { Workout, BioimpedanceData, UserProfile } from "../types";
+import {
+  Workout,
+  BioimpedanceData,
+  UserProfile,
+  CompletedWorkoutRecord,
+  CompleteWorkoutPayload,
+} from "../types";
 import {
   profileApi,
   workoutsApi,
   bioimpedanceApi,
   completedWorkoutsApi,
-  CompletedWorkoutRecord,
 } from "../services";
 import { useAuth } from "./AuthContext";
 
@@ -29,7 +34,9 @@ interface AppContextType {
   ) => Promise<void>;
   updateWorkout: (workout: Workout) => Promise<void>;
   deleteWorkout: (id: string) => Promise<void>;
-  completeWorkout: (id: string, durationSeconds: number) => Promise<void>;
+  completeWorkout: (
+    payload: CompleteWorkoutPayload
+  ) => Promise<CompletedWorkoutRecord>;
 
   // Bioimpedance
   bioimpedanceHistory: BioimpedanceData[];
@@ -226,21 +233,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     }
   };
 
-  const completeWorkout = async (id: string, durationSeconds: number) => {
-    if (!profileId) return;
+  const completeWorkout = async (
+    payload: CompleteWorkoutPayload
+  ): Promise<CompletedWorkoutRecord> => {
+    if (!profileId) {
+      throw new Error("Perfil não carregado. Não foi possível salvar o treino.");
+    }
 
     try {
       setError(null);
-      const completed = await completedWorkoutsApi.complete(
-        profileId,
-        id,
-        durationSeconds
-      );
-      setCompletedWorkouts((prev) => [completed, ...prev]);
+      const completed = await completedWorkoutsApi.complete(profileId, payload);
+      // Um replay (200) devolve o mesmo id: substitui em vez de duplicar
+      setCompletedWorkouts((prev) => [
+        completed,
+        ...prev.filter((c) => c.id !== completed.id),
+      ]);
 
-      // Update stats
-      const newStats = await completedWorkoutsApi.getStats(profileId);
-      setStats(newStats);
+      // Atualiza as estatísticas sem aguardar: falha aqui não invalida a conclusão
+      completedWorkoutsApi
+        .getStats(profileId)
+        .then(setStats)
+        .catch((statsErr) => {
+          console.error("Error refreshing stats:", statsErr);
+        });
+
+      return completed;
     } catch (err) {
       console.error("Error completing workout:", err);
       setError("Erro ao marcar treino como concluído. Tente novamente.");

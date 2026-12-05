@@ -12,6 +12,10 @@ import {
   MuscleGroup,
   WaterIntakeEntry,
   DailyWaterSummary,
+  WorkoutFeedback,
+  CompletedWorkoutRecord,
+  CompletedWorkoutDetail,
+  CompleteWorkoutPayload,
 } from "../types";
 import { generateId } from "../utils/generateId";
 
@@ -76,6 +80,32 @@ interface ApiCompletedWorkout {
   workoutId: string;
   completedAt: string;
   durationSeconds: number;
+  feedback?: string | null;
+}
+
+interface ApiCompletedWorkoutSet {
+  id: string;
+  setNumber: number;
+  plannedReps: number | null;
+  plannedWeight: number | null;
+  reps: number;
+  weight: number | null;
+  toFailure: boolean;
+  isExtra: boolean;
+}
+
+interface ApiCompletedWorkoutExercise {
+  id: string;
+  exerciseId: string | null;
+  position: number;
+  name: string;
+  muscleGroup: string;
+  skipped: boolean;
+  sets: ApiCompletedWorkoutSet[] | null;
+}
+
+interface ApiCompletedWorkoutDetail extends ApiCompletedWorkout {
+  exercises: ApiCompletedWorkoutExercise[] | null;
 }
 
 interface ApiWorkoutStats {
@@ -522,22 +552,56 @@ export const bioimpedanceApi = {
 
 // ============= Completed Workouts API =============
 
-export interface CompletedWorkoutRecord {
-  workoutId: string;
-  completedAt: string;
-  durationSeconds: number;
-}
+const convertApiCompletedWorkout = (
+  api: ApiCompletedWorkout
+): CompletedWorkoutRecord => ({
+  id: api.id,
+  workoutId: api.workoutId,
+  completedAt: api.completedAt,
+  durationSeconds: api.durationSeconds,
+  feedback: (api.feedback ?? null) as WorkoutFeedback | null,
+});
+
+const convertApiCompletedWorkoutDetail = (
+  api: ApiCompletedWorkoutDetail
+): CompletedWorkoutDetail => ({
+  ...convertApiCompletedWorkout(api),
+  exercises: (api.exercises ?? []).map((e) => ({
+    id: e.id,
+    exerciseId: e.exerciseId ?? null,
+    position: e.position,
+    name: e.name,
+    muscleGroup: e.muscleGroup,
+    skipped: e.skipped,
+    sets: (e.sets ?? []).map((s) => ({
+      id: s.id,
+      setNumber: s.setNumber,
+      plannedReps: s.plannedReps ?? null,
+      plannedWeight: s.plannedWeight ?? null,
+      reps: s.reps,
+      weight: s.weight ?? null,
+      toFailure: s.toFailure,
+      isExtra: s.isExtra,
+    })),
+  })),
+});
 
 export const completedWorkoutsApi = {
   getAll: async (profileId: string): Promise<CompletedWorkoutRecord[]> => {
     const data = await fetchApi<ApiCompletedWorkout[]>(
       API_ENDPOINTS.completedWorkouts(profileId)
     );
-    return (data ?? []).map((c) => ({
-      workoutId: c.workoutId,
-      completedAt: c.completedAt,
-      durationSeconds: c.durationSeconds,
-    }));
+    return (data ?? []).map(convertApiCompletedWorkout);
+  },
+
+  getById: async (
+    profileId: string,
+    id: string
+  ): Promise<CompletedWorkoutDetail> => {
+    const data = await fetchApi<ApiCompletedWorkoutDetail>(
+      API_ENDPOINTS.completedWorkout(profileId, id)
+    );
+    return convertApiCompletedWorkoutDetail(data);
   },
 
   getStats: async (profileId: string): Promise<ApiWorkoutStats> => {
@@ -549,21 +613,18 @@ export const completedWorkoutsApi = {
 
   complete: async (
     profileId: string,
-    workoutId: string,
-    durationSeconds: number
+    payload: CompleteWorkoutPayload
   ): Promise<CompletedWorkoutRecord> => {
+    // O servidor responde 201 (criado) ou 200 (replay do mesmo sessionId);
+    // ambos trazem o mesmo resumo
     const data = await fetchApi<ApiCompletedWorkout>(
       API_ENDPOINTS.completedWorkouts(profileId),
       {
         method: "POST",
-        body: JSON.stringify({ workoutId, durationSeconds }),
+        body: JSON.stringify(payload),
       }
     );
-    return {
-      workoutId: data.workoutId,
-      completedAt: data.completedAt,
-      durationSeconds: data.durationSeconds,
-    };
+    return convertApiCompletedWorkout(data);
   },
 
   delete: async (profileId: string, id: string): Promise<void> => {
