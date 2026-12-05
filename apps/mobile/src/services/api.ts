@@ -653,6 +653,16 @@ export const loadSuggestionsApi = {
     return data ?? [];
   },
 
+  listApplied: async (
+    profileId: string,
+    workoutId: string
+  ): Promise<LoadSuggestion[]> => {
+    const data = await fetchApi<LoadSuggestion[] | null>(
+      API_ENDPOINTS.appliedLoadSuggestions(profileId, workoutId)
+    );
+    return data ?? [];
+  },
+
   accept: (
     profileId: string,
     workoutId: string,

@@ -25,6 +25,7 @@ import {
   Button,
   Card,
   LoadSuggestionBanner,
+  LoadChangeIndicator,
   RecentExecutions,
   WorkoutHero,
   WorkoutSessionView,
@@ -96,6 +97,11 @@ export const WorkoutDetailScreen: React.FC = () => {
   const [suggestions, setSuggestions] = useState<LoadSuggestion[]>([]);
   const [busySuggestionId, setBusySuggestionId] = useState<string | null>(null);
 
+  // Sugestões aceitas ainda em vigor (indicador de carga alterada)
+  const [appliedSuggestions, setAppliedSuggestions] = useState<
+    LoadSuggestion[]
+  >([]);
+
   const loadSuggestions = useCallback(async (): Promise<void> => {
     if (!profileId) return;
     try {
@@ -103,6 +109,14 @@ export const WorkoutDetailScreen: React.FC = () => {
     } catch (err) {
       // Sugestões são opcionais: falha ao buscar não bloqueia a tela
       console.error("Error loading load suggestions:", err);
+    }
+    try {
+      setAppliedSuggestions(
+        await loadSuggestionsApi.listApplied(profileId, workoutId)
+      );
+    } catch (err) {
+      console.error("Error loading applied load suggestions:", err);
+      setAppliedSuggestions([]);
     }
   }, [profileId, workoutId]);
 
@@ -134,8 +148,11 @@ export const WorkoutDetailScreen: React.FC = () => {
     try {
       if (decision === "accept") {
         await loadSuggestionsApi.accept(profileId, workoutId, suggestion.id);
-        // Atualiza a carga planejada exibida no card do exercício
-        await refreshData();
+        // Tira o banner já, mesmo que a nova busca abaixo falhe
+        setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
+        // Atualiza a carga planejada e o indicador de carga alterada no card
+        await Promise.all([loadSuggestions(), refreshData()]);
+        return;
       } else {
         await loadSuggestionsApi.reject(profileId, workoutId, suggestion.id);
       }
@@ -419,6 +436,9 @@ export const WorkoutDetailScreen: React.FC = () => {
             const suggestion = suggestions.find(
               (s) => s.exerciseId === exercise.id
             );
+            const applied = appliedSuggestions.find(
+              (s) => s.exerciseId === exercise.id
+            );
 
             return (
               <View
@@ -443,6 +463,7 @@ export const WorkoutDetailScreen: React.FC = () => {
                         ? ` • ${formatWeightKg(exercise.weight)}`
                         : ""}
                     </Text>
+                    {applied && <LoadChangeIndicator suggestion={applied} />}
                   </View>
                 </View>
 

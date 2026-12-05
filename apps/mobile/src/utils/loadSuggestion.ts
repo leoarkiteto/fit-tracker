@@ -18,6 +18,15 @@ export const formatSuggestedWeight = (
     suggestion.direction
   )}`;
 
+// Variação assinada da carga: "+2,5 kg" / "-2,5 kg"
+export const formatLoadChange = (
+  suggestion: Pick<LoadSuggestion, "suggestedWeight" | "previousWeight">
+): string => {
+  const delta = suggestion.suggestedWeight - suggestion.previousWeight;
+  const sign = delta < 0 ? "-" : "+";
+  return `${sign}${formatWeightKg(Math.abs(delta))}`;
+};
+
 // Motivo da Sugestão de carga, em português
 export const getSuggestionReason = (
   suggestion: Pick<LoadSuggestion, "reason" | "plannedSets" | "plannedReps">

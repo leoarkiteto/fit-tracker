@@ -23,10 +23,22 @@ import {
   useWorkoutSession,
   hasPlannedLoad,
 } from "../context/WorkoutSessionContext";
-import { Button, EffortPicker, EFFORT_OPTIONS } from "../components";
+import { useApp } from "../context/AppContext";
+import {
+  Button,
+  EffortPicker,
+  EFFORT_OPTIONS,
+  LoadChangeIndicator,
+} from "../components";
+import { loadSuggestionsApi } from "../services/api";
 import { colors, spacing, borderRadius, typography } from "../theme";
 import { RootStackParamList } from "../navigation/types";
-import { ExerciseEffort, MUSCLE_GROUPS, SessionSet } from "../types";
+import {
+  ExerciseEffort,
+  LoadSuggestion,
+  MUSCLE_GROUPS,
+  SessionSet,
+} from "../types";
 
 type ExerciseSessionScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -102,6 +114,8 @@ export const ExerciseSessionScreen: React.FC = () => {
   const [effortPickerVisible, setEffortPickerVisible] = useState(false);
   // Voltar ao treino sozinho quando o seletor, aberto após a última série, fechar
   const returnAfterEffortRef = useRef(false);
+  // Saída antecipada: ao fechar o seletor, volta ao treino imediatamente
+  const exitAfterEffortRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -115,6 +129,31 @@ export const ExerciseSessionScreen: React.FC = () => {
   }, []);
 
   const exerciseId = exercise?.exerciseId;
+
+  // Sugestão de carga aceita e ainda em vigor para este exercício
+  const { profileId } = useApp();
+  const sessionWorkoutId = activeSession?.workoutId;
+  const [appliedSuggestion, setAppliedSuggestion] =
+    useState<LoadSuggestion | null>(null);
+  useEffect(() => {
+    if (!profileId || !sessionWorkoutId || !exerciseId) return;
+    let cancelled = false;
+    loadSuggestionsApi
+      .listApplied(profileId, sessionWorkoutId)
+      .then((list) => {
+        if (!cancelled) {
+          setAppliedSuggestion(
+            list.find((s) => s.exerciseId === exerciseId) ?? null
+          );
+        }
+      })
+      .catch(() => {
+        // Indicador é opcional: falha é silenciosa
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId, sessionWorkoutId, exerciseId]);
 
   // Preenche os campos a cada série: valores do plano (carga vazia = peso
   // corporal). Em série extra não há plano, então parte da última série feita.
@@ -185,6 +224,12 @@ export const ExerciseSessionScreen: React.FC = () => {
 
   const closeEffortPicker = () => {
     setEffortPickerVisible(false);
+    if (exitAfterEffortRef.current) {
+      exitAfterEffortRef.current = false;
+      returnAfterEffortRef.current = false;
+      if (mountedRef.current) navigation.goBack();
+      return;
+    }
     if (returnAfterEffortRef.current) {
       returnAfterEffortRef.current = false;
       if (mountedRef.current) startAutoReturn();
@@ -211,6 +256,16 @@ export const ExerciseSessionScreen: React.FC = () => {
 
   const handleExit = () => {
     cancelAutoReturn();
+    // Saindo com carga planejada, ao menos uma série e menos que o planejado,
+    // sem esforço: pergunta o esforço antes de voltar
+    if (exercise && hasPlannedLoad(exercise) && !exercise.effort) {
+      const doneCount = exercise.sets.filter((s) => !s.isExtra).length;
+      if (doneCount >= 1 && doneCount < exercise.plannedSets) {
+        exitAfterEffortRef.current = true;
+        setEffortPickerVisible(true);
+        return;
+      }
+    }
     navigation.goBack();
   };
 
@@ -420,6 +475,18 @@ export const ExerciseSessionScreen: React.FC = () => {
     </Modal>
   );
 
+  // Seletor de esforço: montado uma vez por estado da tela (descanso, série
+  // ativa ou séries planejadas concluídas)
+  const effortPicker = (
+    <EffortPicker
+      visible={effortPickerVisible}
+      exerciseName={exercise.name}
+      current={exercise.effort}
+      onSelect={handleEffortSelect}
+      onClose={closeEffortPicker}
+    />
+  );
+
   // Tela de descanso
   if (sessionPhase === "resting") {
     const progress =
@@ -459,6 +526,7 @@ export const ExerciseSessionScreen: React.FC = () => {
 
           {exitButton}
         </LinearGradient>
+        {effortPicker}
       </View>
     );
   }
@@ -535,13 +603,7 @@ export const ExerciseSessionScreen: React.FC = () => {
           {exitButton}
         </LinearGradient>
         {renderEditModal()}
-        <EffortPicker
-          visible={effortPickerVisible}
-          exerciseName={exercise.name}
-          current={exercise.effort}
-          onSelect={handleEffortSelect}
-          onClose={closeEffortPicker}
-        />
+        {effortPicker}
       </View>
     );
   }
@@ -567,6 +629,11 @@ export const ExerciseSessionScreen: React.FC = () => {
         >
           <Text style={styles.exerciseLabel}>EXERCÍCIO</Text>
           <Text style={styles.exerciseName}>{exercise.name}</Text>
+          {appliedSuggestion &&
+            !isExtraSet &&
+            exercise.plannedWeight === appliedSuggestion.suggestedWeight && (
+            <LoadChangeIndicator suggestion={appliedSuggestion} light />
+          )}
 
           <View style={styles.setInfo}>
             <Text style={styles.setNumber}>
@@ -631,6 +698,7 @@ export const ExerciseSessionScreen: React.FC = () => {
         {exitButton}
       </LinearGradient>
       {renderEditModal()}
+      {effortPicker}
     </KeyboardAvoidingView>
   );
 };

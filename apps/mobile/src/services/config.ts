@@ -78,6 +78,8 @@ export const API_ENDPOINTS = {
   // Load suggestions
   loadSuggestions: (profileId: string, workoutId: string) =>
     `/api/profiles/${profileId}/workouts/${workoutId}/load-suggestions`,
+  appliedLoadSuggestions: (profileId: string, workoutId: string) =>
+    `/api/profiles/${profileId}/workouts/${workoutId}/load-suggestions/applied`,
   acceptLoadSuggestion: (
     profileId: string,
     workoutId: string,
