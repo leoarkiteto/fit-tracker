@@ -11,7 +11,7 @@ React Native (Expo) app for the fitness hub: workouts, bioimpedance, water, AI p
 Run from the repository root (no `cd`):
 
 ```bash
-pnpm --filter @fit-tracker/mobile dev        # expo start --ios
+pnpm --filter @fit-tracker/mobile dev        # expo start --dev-client --ios
 pnpm --filter @fit-tracker/mobile android    # expo start --android
 pnpm --filter @fit-tracker/mobile typecheck  # tsc --noEmit
 ```

@@ -9,8 +9,8 @@ BUILD_DIR=./bin
 build:  ## Build the binary
 	go build -o $(BUILD_DIR)/$(BINARY) $(MAIN)
 
-run:  ## Run the server (development)
-	go run $(MAIN)
+run:  ## Run the server (development), loading .env when present
+	@set -a; [ -f .env ] && . ./.env; set +a; go run $(MAIN)
 
 test:  ## Run all tests
 	go test ./...
