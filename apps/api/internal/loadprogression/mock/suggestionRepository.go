@@ -19,6 +19,13 @@ type SuggestionRepository struct {
 	AcceptErr        error
 	RejectErr        error
 
+	ListAcceptedErr    error
+	ExerciseWeightsErr error
+	LastExecutionsErr  error
+
+	// Executions seeds the executed exercises of Treinos.
+	Executions []Execution
+
 	AcceptCalls int
 	RejectCalls int
 
@@ -32,6 +39,20 @@ type SuggestionRepository struct {
 	// exercise absent from the map has no planned weight. A successful Accept
 	// updates it.
 	Weights map[string]float64
+
+	// ExerciseWorkouts seeds the Treino each exercise belongs to, keyed by
+	// exercise id, with WorkoutKey(profileID, workoutID) as the value.
+	// ExerciseWeights only returns exercises of the requested Treino.
+	ExerciseWorkouts map[string]string
+}
+
+// Execution is one exercise of a completed workout, as the repository sees it.
+type Execution struct {
+	ProfileID   string
+	WorkoutID   string
+	ExerciseID  string
+	Skipped     bool
+	CompletedAt time.Time
 }
 
 var _ loadprogression.Repository = (*SuggestionRepository)(nil)
@@ -42,6 +63,8 @@ func NewSuggestionRepository() *SuggestionRepository {
 		Workouts:    map[string]bool{},
 		Suggestions: map[string]loadprogression.Suggestion{},
 		Weights:     map[string]float64{},
+
+		ExerciseWorkouts: map[string]string{},
 	}
 }
 
@@ -78,6 +101,76 @@ func (r *SuggestionRepository) ListPending(
 	sort.Slice(pending, func(i, j int) bool { return pending[i].CreatedAt.Before(pending[j].CreatedAt) })
 
 	return pending, nil
+}
+
+// ListAccepted returns the accepted suggestions of the Treino, oldest created
+// first (then by id), or nil, like the SQL implementation.
+func (r *SuggestionRepository) ListAccepted(
+	_ context.Context,
+	profileID, workoutID string,
+) ([]loadprogression.Suggestion, error) {
+	if r.ListAcceptedErr != nil {
+		return nil, r.ListAcceptedErr
+	}
+
+	var accepted []loadprogression.Suggestion
+	for _, s := range r.Suggestions {
+		if s.ProfileID == profileID && s.WorkoutID == workoutID && s.State == loadprogression.StateAccepted {
+			accepted = append(accepted, s)
+		}
+	}
+	sort.Slice(accepted, func(i, j int) bool {
+		if !accepted[i].CreatedAt.Equal(accepted[j].CreatedAt) {
+			return accepted[i].CreatedAt.Before(accepted[j].CreatedAt)
+		}
+		return accepted[i].ID < accepted[j].ID
+	})
+
+	return accepted, nil
+}
+
+// ExerciseWeights returns the Weights of the exercises that ExerciseWorkouts
+// places in the Treino of the profile, like the SQL implementation.
+func (r *SuggestionRepository) ExerciseWeights(
+	_ context.Context,
+	profileID, workoutID string,
+) (map[string]float64, error) {
+	if r.ExerciseWeightsErr != nil {
+		return nil, r.ExerciseWeightsErr
+	}
+
+	key := WorkoutKey(profileID, workoutID)
+	weights := map[string]float64{}
+	for id, weight := range r.Weights {
+		if r.ExerciseWorkouts[id] == key {
+			weights[id] = weight
+		}
+	}
+
+	return weights, nil
+}
+
+// LastExecutions returns the latest instant of the non-skipped Executions of
+// the Treino per exercise.
+func (r *SuggestionRepository) LastExecutions(
+	_ context.Context,
+	profileID, workoutID string,
+) (map[string]time.Time, error) {
+	if r.LastExecutionsErr != nil {
+		return nil, r.LastExecutionsErr
+	}
+
+	last := map[string]time.Time{}
+	for _, e := range r.Executions {
+		if e.ProfileID != profileID || e.WorkoutID != workoutID || e.Skipped {
+			continue
+		}
+		if current, seen := last[e.ExerciseID]; !seen || e.CompletedAt.After(current) {
+			last[e.ExerciseID] = e.CompletedAt
+		}
+	}
+
+	return last, nil
 }
 
 // Get returns the suggestion when it belongs to the profile and Treino, or nil, nil.

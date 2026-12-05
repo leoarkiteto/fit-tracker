@@ -181,6 +181,55 @@ func TestListOfAnotherProfilesWorkoutIs404(t *testing.T) {
 	}
 }
 
+func TestAppliedListsAcceptedInEffect(t *testing.T) {
+	f := newFixture(t)
+
+	// Nothing accepted yet: an empty array, not null.
+	if got := f.do(http.MethodGet, listPath(profileA, workoutA)+"/applied", true); got.status != http.StatusOK || got.body != "[]" {
+		t.Fatalf("status = %d, body = %q, want 200 and []", got.status, got.body)
+	}
+
+	f.do(http.MethodPost, listPath(profileA, workoutA)+"/s1/accept", true)
+
+	got := f.do(http.MethodGet, listPath(profileA, workoutA)+"/applied", true)
+	if got.status != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", got.status, got.body)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal([]byte(got.body), &list); err != nil {
+		t.Fatalf("decode %q: %v", got.body, err)
+	}
+	if len(list) != 1 || list[0]["id"] != "s1" || list[0]["state"] != "accepted" ||
+		list[0]["suggestedWeight"] != 12.5 || list[0]["decidedAt"] == nil {
+		t.Fatalf("applied = %s", got.body)
+	}
+
+	// Editing the weight by hand ends the indication.
+	if _, err := f.db.Exec(`UPDATE Exercises SET weight = 15 WHERE id = 'e1'`); err != nil {
+		t.Fatalf("edit weight: %v", err)
+	}
+	if got := f.do(http.MethodGet, listPath(profileA, workoutA)+"/applied", true); got.body != "[]" {
+		t.Errorf("applied after edit = %s, want []", got.body)
+	}
+}
+
+func TestAppliedErrors(t *testing.T) {
+	f := newFixture(t)
+
+	for _, path := range []string{
+		listPath(profileA, workoutB) + "/applied",
+		listPath(profileB, workoutA) + "/applied",
+		listPath(profileA, "missing") + "/applied",
+	} {
+		if got := f.do(http.MethodGet, path, true); got.status != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want 404 (body %s)", path, got.status, got.body)
+		}
+	}
+	if got := f.do(http.MethodGet, listPath(profileA, workoutA)+"/applied", false); got.status != http.StatusUnauthorized {
+		t.Errorf("without token status = %d, want 401", got.status)
+	}
+}
+
 func TestAcceptAppliesTheSuggestedWeight(t *testing.T) {
 	f := newFixture(t)
 

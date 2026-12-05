@@ -315,6 +315,34 @@ func TestEasyMetSuggestsUpAndAcceptApplies(t *testing.T) {
 	}
 }
 
+func TestAppliedSuggestionLastsUntilTheNextExecution(t *testing.T) {
+	f := newFlow(t)
+	workoutID, exerciseID := f.createWorkout(10)
+	appliedPath := f.suggestionsPath(workoutID) + "/applied"
+
+	f.complete(completion(workoutID, "session-1", exerciseID, "easy", 10, 12, 12, 12), http.StatusCreated)
+	f.expect(f.do(http.MethodGet, appliedPath, nil), http.StatusOK)
+	if got := f.do(http.MethodGet, appliedPath, nil); got.body != "[]" {
+		t.Fatalf("applied before accept = %s, want []", got.body)
+	}
+
+	id := f.suggestions(workoutID)[0]["id"].(string)
+	f.expect(f.do(http.MethodPost, f.suggestionsPath(workoutID)+"/"+id+"/accept", nil), http.StatusOK)
+
+	applied := f.expect(f.do(http.MethodGet, appliedPath, nil), http.StatusOK).list(t)
+	if len(applied) != 1 || applied[0]["id"] != id || applied[0]["state"] != "accepted" ||
+		applied[0]["exerciseId"] != exerciseID || applied[0]["suggestedWeight"] != 12.5 ||
+		applied[0]["previousWeight"] != float64(10) {
+		t.Fatalf("applied after accept = %v", applied)
+	}
+
+	// An execution of the Treino with the exercise done ends the indication.
+	f.complete(completion(workoutID, "session-2", exerciseID, "moderate", 12.5, 12, 12, 12), http.StatusCreated)
+	if got := f.expect(f.do(http.MethodGet, appliedPath, nil), http.StatusOK); got.body != "[]" {
+		t.Errorf("applied after execution = %s, want []", got.body)
+	}
+}
+
 func TestModerateTwiceSuggestsUpThenNoneAtTheNewWeight(t *testing.T) {
 	f := newFlow(t)
 	workoutID, exerciseID := f.createWorkout(10)

@@ -74,6 +74,102 @@ func (r *SuggestionRepository) ListPending(
 	return pending, rows.Err()
 }
 
+// ListAccepted returns every accepted suggestion of the Treino.
+func (r *SuggestionRepository) ListAccepted(
+	ctx context.Context,
+	profileID, workoutID string,
+) ([]loadprogression.Suggestion, error) {
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT `+suggestionColumns+` FROM LoadSuggestions
+		 WHERE user_profile_id = ? AND workout_id = ? AND state = ?
+		 ORDER BY created_at, id`,
+		profileID, workoutID, string(loadprogression.StateAccepted),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var accepted []loadprogression.Suggestion
+	for rows.Next() {
+		s, err := scanSuggestion(rows)
+		if err != nil {
+			return nil, err
+		}
+		accepted = append(accepted, s)
+	}
+
+	return accepted, rows.Err()
+}
+
+// ExerciseWeights returns the planned weight of each exercise of the Treino.
+func (r *SuggestionRepository) ExerciseWeights(
+	ctx context.Context,
+	profileID, workoutID string,
+) (map[string]float64, error) {
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT e.id, e.weight FROM Exercises e
+		 JOIN Workouts w ON w.id = e.workout_id
+		 WHERE w.id = ? AND w.user_profile_id = ? AND e.weight IS NOT NULL`,
+		workoutID, profileID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	weights := map[string]float64{}
+	for rows.Next() {
+		var id string
+		var weight float64
+		if err := rows.Scan(&id, &weight); err != nil {
+			return nil, err
+		}
+		weights[id] = weight
+	}
+
+	return weights, rows.Err()
+}
+
+// LastExecutions returns the latest completed_at per exercise among the
+// executions of the Treino where the exercise was not skipped. The instants are
+// compared in Go: rows hold local time with offset or UTC, so text order is
+// not chronological.
+func (r *SuggestionRepository) LastExecutions(
+	ctx context.Context,
+	profileID, workoutID string,
+) (map[string]time.Time, error) {
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT x.exercise_id, c.completed_at
+		 FROM CompletedWorkoutExercises x
+		 JOIN CompletedWorkouts c ON c.id = x.completed_workout_id
+		 WHERE c.workout_id = ? AND c.user_profile_id = ? AND x.skipped = 0
+		   AND x.exercise_id IS NOT NULL AND c.completed_at IS NOT NULL`,
+		workoutID, profileID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	last := map[string]time.Time{}
+	for rows.Next() {
+		var exerciseID string
+		var completedAt time.Time
+		if err := rows.Scan(&exerciseID, &completedAt); err != nil {
+			return nil, err
+		}
+		if current, seen := last[exerciseID]; !seen || completedAt.After(current) {
+			last[exerciseID] = completedAt
+		}
+	}
+
+	return last, rows.Err()
+}
+
 // Get returns one suggestion of the Treino in any state, or nil, nil.
 func (r *SuggestionRepository) Get(
 	ctx context.Context,

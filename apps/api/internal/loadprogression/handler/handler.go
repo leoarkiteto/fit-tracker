@@ -16,6 +16,10 @@ func Router(mux *http.ServeMux, signer *auth.Signer, svc *service.Service) {
 		httpx.RequireAuth(signer, GetPending(svc)),
 	)
 	mux.HandleFunc(
+		"GET /api/profiles/{profileId}/workouts/{workoutId}/load-suggestions/applied",
+		httpx.RequireAuth(signer, GetApplied(svc)),
+	)
+	mux.HandleFunc(
 		"POST /api/profiles/{profileId}/workouts/{workoutId}/load-suggestions/{suggestionId}/accept",
 		httpx.RequireAuth(signer, Accept(svc)),
 	)

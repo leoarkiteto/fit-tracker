@@ -45,6 +45,22 @@ type Repository interface {
 	// ListPending returns the pending suggestions of the Treino, oldest first.
 	ListPending(ctx context.Context, profileID, workoutID string) ([]Suggestion, error)
 
+	// ListAccepted returns every accepted suggestion of the Treino (DecidedAt
+	// set), oldest created first (then by id). The in-effect rule, including
+	// which accepted suggestion is the latest by DecidedAt, is applied by the
+	// service.
+	ListAccepted(ctx context.Context, profileID, workoutID string) ([]Suggestion, error)
+
+	// ExerciseWeights returns the current planned weight of each exercise that
+	// still belongs to the Treino, keyed by exercise id. Exercises without a
+	// planned weight are absent.
+	ExerciseWeights(ctx context.Context, profileID, workoutID string) (map[string]float64, error)
+
+	// LastExecutions returns, per exercise id, the instant of the most recent
+	// execution of the Treino (of the profile) in which the exercise was not
+	// skipped. Exercises never executed are absent.
+	LastExecutions(ctx context.Context, profileID, workoutID string) (map[string]time.Time, error)
+
 	// Get returns one suggestion of the Treino in any state, or nil, nil when
 	// it does not exist for that profile and Treino.
 	Get(ctx context.Context, profileID, workoutID, id string) (*Suggestion, error)
