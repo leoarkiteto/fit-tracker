@@ -89,6 +89,6 @@ apps/api/coverage.out
 *.tmp
 .cache/
 
-# factory:begin v1
-.factory/workflows/
-# factory:end
+# fabwright:begin v1
+.fabwright/workflows/
+# fabwright:end
