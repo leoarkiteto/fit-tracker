@@ -91,6 +91,37 @@ func TestSocialLogin_UnconfiguredReturns503(t *testing.T) {
 	}
 }
 
+func TestSocialLogin_UnconfiguredIgnoresBody(t *testing.T) {
+	f := newSocialFixture(t, false)
+
+	const (
+		googleUnavailable = "Login com Google indisponível."
+		githubUnavailable = "Login com GitHub indisponível."
+	)
+	cases := []struct {
+		name, path, body, want string
+	}{
+		{"google valid", googlePath, googleBodyOK, googleUnavailable},
+		{"google empty", googlePath, ``, googleUnavailable},
+		{"google invalid", googlePath, `{"idToken":`, googleUnavailable},
+		{"google incomplete", googlePath, `{}`, googleUnavailable},
+		{"google blank token", googlePath, `{"idToken":"   "}`, googleUnavailable},
+		{"github valid", githubPath, githubBodyOK, githubUnavailable},
+		{"github empty", githubPath, ``, githubUnavailable},
+		{"github invalid", githubPath, `{"code":`, githubUnavailable},
+		{"github incomplete", githubPath, `{"code":"c","redirectUri":"r"}`, githubUnavailable},
+		{"github blank redirect", githubPath, `{"code":"c","codeVerifier":"v","redirectUri":" "}`, githubUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := f.do(http.MethodPost, tc.path, tc.body, "")
+			if res.status != http.StatusServiceUnavailable || res.body != tc.want {
+				t.Errorf("%s %s = %+v, want 503 %q", tc.path, tc.body, res, tc.want)
+			}
+		})
+	}
+}
+
 func TestSocialLogin_NilPortsReturn503(t *testing.T) {
 	users := mock.NewUserRepository()
 	resets := mock.NewPasswordResetRepository()

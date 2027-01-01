@@ -32,6 +32,11 @@ func writeSocialBadRequest(w http.ResponseWriter, provider string) {
 // GoogleLogin handles POST /api/auth/oauth/google.
 func GoogleLogin(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if err := svc.CheckSocialLogin(user.ProviderGoogle); err != nil {
+			apperror.Write(w, err)
+			return
+		}
+
 		var body googleLoginSchema
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeSocialBadRequest(w, user.ProviderGoogle)
@@ -56,6 +61,11 @@ func GoogleLogin(svc *service.Service) http.HandlerFunc {
 // GitHubLogin handles POST /api/auth/oauth/github.
 func GitHubLogin(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if err := svc.CheckSocialLogin(user.ProviderGitHub); err != nil {
+			apperror.Write(w, err)
+			return
+		}
+
 		var body githubLoginSchema
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeSocialBadRequest(w, user.ProviderGitHub)

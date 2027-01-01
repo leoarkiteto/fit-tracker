@@ -12,10 +12,26 @@ import (
 	"fittracker-api/pkg/auth"
 )
 
+// CheckSocialLogin returns ErrSocialUnavailable when the provider is not
+// configured, so callers can refuse a login before reading its input.
+func (s *Service) CheckSocialLogin(provider string) error {
+	configured := false
+	switch provider {
+	case user.ProviderGoogle:
+		configured = s.google != nil
+	case user.ProviderGitHub:
+		configured = s.github != nil
+	}
+	if !configured || s.identities == nil {
+		return user.ErrSocialUnavailable(provider)
+	}
+	return nil
+}
+
 // LoginWithGoogle verifies a Google ID token and signs the account in.
 func (s *Service) LoginWithGoogle(ctx context.Context, idToken string) (*user.AuthResponse, error) {
-	if s.google == nil || s.identities == nil {
-		return nil, user.ErrSocialUnavailable(user.ProviderGoogle)
+	if err := s.CheckSocialLogin(user.ProviderGoogle); err != nil {
+		return nil, err
 	}
 
 	identity, err := s.google.Verify(ctx, idToken)
@@ -30,8 +46,8 @@ func (s *Service) LoginWithGoogle(ctx context.Context, idToken string) (*user.Au
 
 // LoginWithGitHub exchanges a GitHub authorization code and signs the account in.
 func (s *Service) LoginWithGitHub(ctx context.Context, code, codeVerifier, redirectURI string) (*user.AuthResponse, error) {
-	if s.github == nil || s.identities == nil {
-		return nil, user.ErrSocialUnavailable(user.ProviderGitHub)
+	if err := s.CheckSocialLogin(user.ProviderGitHub); err != nil {
+		return nil, err
 	}
 
 	identity, err := s.github.Exchange(ctx, code, codeVerifier, redirectURI)
