@@ -23,45 +23,51 @@ Development follows the project constitution (Clean Code, design patterns when n
 | Auth | JWT bearer tokens (`golang-jwt/jwt/v5`) + bcrypt password hashing |
 | AI | `langchaingo` talking to Ollama at `http://localhost:11434` (default model `llama3.2`) |
 
-The backend follows **vertical slice architecture**: every feature is a self-contained package under `backend/internal/<slice>/` that owns its domain, ports, use cases, HTTP handlers, SQLite adapter and test doubles — so a feature can be changed in one place.
+The backend follows **vertical slice architecture**: every feature is a self-contained package under `apps/api/internal/<slice>/` that owns its domain, ports, use cases, HTTP handlers, SQLite adapter and test doubles — so a feature can be changed in one place.
 
 ## Project Structure
 
+The repository is a monorepo managed with **pnpm** workspaces and **Turborepo**.
+
 ```
-fittracker/
-├── frontend/                      # React Native (Expo)
-│   ├── src/
-│   │   ├── components/            # Reusable UI
-│   │   ├── context/               # AppContext, AuthContext
-│   │   ├── navigation/            # tab / stack / auth navigators
-│   │   ├── screens/               # Auth, Home, Workouts, Bioimpedance, Water, Planning
-│   │   ├── services/              # api.ts + config.ts (endpoints)
-│   │   ├── storage/               # AsyncStorage helpers (token, profile id)
-│   │   ├── theme/                 # colors, spacing, typography
-│   │   ├── types/                 # shared TypeScript types
-│   │   └── utils/                 # helpers (temp client-side ids)
-│   ├── App.tsx
-│   └── package.json
+fit-tracker/
+├── apps/
+│   ├── mobile/                    # @fit-tracker/mobile: React Native (Expo)
+│   │   ├── src/
+│   │   │   ├── components/        # Reusable UI
+│   │   │   ├── context/           # AppContext, AuthContext
+│   │   │   ├── navigation/        # tab / stack / auth navigators
+│   │   │   ├── screens/           # Auth, Home, Workouts, Bioimpedance, Water, Planning
+│   │   │   ├── services/          # api.ts + config.ts (endpoints)
+│   │   │   ├── storage/           # AsyncStorage helpers (token, profile id)
+│   │   │   ├── theme/             # colors, spacing, typography
+│   │   │   ├── types/             # shared TypeScript types
+│   │   │   └── utils/             # helpers (temp client-side ids)
+│   │   ├── App.tsx
+│   │   └── package.json
+│   │
+│   └── api/                       # @fit-tracker/api: Go
+│       ├── cmd/api/main.go        # composition root: database, signer, per-slice routers
+│       ├── pkg/                   # shared infrastructure
+│       │   ├── apperror/          # domain error + its HTTP status
+│       │   ├── auth/              # bcrypt + JWT signing/validation
+│       │   ├── database/          # SQLite connection + schema
+│       │   └── httpx/             # auth guard, body limit, JSON responses, CORS
+│       ├── internal/              # one package per feature slice
+│       │   ├── user/              # register, login, me, change password
+│       │   ├── profile/           # profile read/update/delete (cascading)
+│       │   ├── workout/           # workouts + exercises, today's list
+│       │   ├── completedworkout/  # execution history + stats
+│       │   ├── bioimpedance/      # measurements, latest reading
+│       │   ├── water/             # daily intake + goal
+│       │   └── aiplanning/        # Ollama plan generation and acceptance
+│       ├── Makefile
+│       ├── package.json
+│       └── README.md
 │
-├── backend/                       # Go
-│   ├── cmd/api/main.go            # composition root: database, signer, per-slice routers
-│   ├── pkg/                       # shared infrastructure
-│   │   ├── apperror/              # domain error + its HTTP status
-│   │   ├── auth/                  # bcrypt + JWT signing/validation
-│   │   ├── database/              # SQLite connection + schema
-│   │   └── httpx/                 # auth guard, body limit, JSON responses, CORS
-│   ├── internal/                  # one package per feature slice
-│   │   ├── user/                  # register, login, me, change password
-│   │   ├── profile/               # profile read/update/delete (cascading)
-│   │   ├── workout/               # workouts + exercises, today's list
-│   │   ├── completedworkout/      # execution history + stats
-│   │   ├── bioimpedance/          # measurements, latest reading
-│   │   ├── water/                 # daily intake + goal
-│   │   └── aiplanning/            # Ollama plan generation and acceptance
-│   ├── Makefile
-│   └── README.md
-│
-├── package.json                   # Convenience scripts only
+├── package.json                   # root scripts (turbo) and the pnpm version
+├── pnpm-workspace.yaml
+├── turbo.json
 └── README.md
 ```
 
@@ -69,45 +75,56 @@ Every slice repeats the same shape: `<slice>.go` (domain), `port.go` (outbound i
 
 ## How to Run
 
-### Backend (API)
+Run every command from the repository root.
+
+### Install
 
 ```bash
-cd backend
+pnpm install
+```
+
+This installs the dependencies of the whole workspace. Do not run `npm install` inside `apps/mobile`: it would create a second lockfile.
+
+### API
+
+```bash
 export JWT_SECRET=my-secret          # required: the server refuses to start without it
-go run ./cmd/api                     # or: make run
+pnpm --filter @fit-tracker/api dev   # or: make -C apps/api run
 ```
 
 The API listens on `http://localhost:5000`; `GET /health` returns `200 OK`.
 
-`backend/.env` holds `JWT_SECRET` for convenience but **nothing loads it automatically**, so export the variable (or `set -a && . ./.env && set +a`) before starting the server.
+Instead of exporting `JWT_SECRET`, you can set it in `apps/api/.env`, a git-ignored file that you create yourself. Both commands above load it through `make run`; calling `go run ./cmd/api` directly does not.
 
 AI features are optional: without a running Ollama (`ollama serve`, model pulled with `ollama pull llama3.2`) the rest of the API works and `GET /api/ai/planning/status` reports the backend as unreachable.
 
-### Frontend (React Native)
+### Mobile app (React Native)
 
-Install dependencies once:
-
-```bash
-cd frontend && npm install
-```
-
-Then start:
+The app runs in a development build, not in Expo Go. Build and install it once per platform, and again after a native dependency changes:
 
 ```bash
-cd frontend && npx expo start
+pnpm --filter @fit-tracker/mobile exec expo run:ios       # iOS simulator
+pnpm --filter @fit-tracker/mobile exec expo run:android   # Android emulator
 ```
 
-Or from root: `npm run frontend`, `npm run frontend:ios`, `npm run frontend:android`.
+Then start the dev server:
 
-The app targets `http://localhost:5000` (iOS simulator) and `http://10.0.2.2:5000` (Android emulator) in development — see `frontend/src/services/config.ts`.
+```bash
+pnpm --filter @fit-tracker/mobile dev       # iOS simulator
+pnpm --filter @fit-tracker/mobile android   # Android emulator
+```
+
+To start the API and the mobile dev server together, run `pnpm dev`.
+
+The app targets `http://localhost:5000` (iOS simulator) and `http://10.0.2.2:5000` (Android emulator) in development — see `apps/mobile/src/services/config.ts`.
 
 ## Tests
 
 ```bash
-cd backend && go test ./...          # or: make test
+go -C apps/api test ./...            # or: make -C apps/api test
 ```
 
-Each slice ships service unit tests that run without HTTP and without a database, wiring in the in-memory fakes from `internal/<slice>/mock`.
+Each slice ships service unit tests that run without HTTP and without a database, wiring in the in-memory fakes from `apps/api/internal/<slice>/mock`.
 
 ## API
 
@@ -138,10 +155,9 @@ All routes except `/health` and `GET /api/ai/planning/status` require a `Authori
 
 ## Known Gaps
 
-- **Stale root scripts** — `npm run backend` and `npm run backend:build` in `package.json` still invoke the retired `dotnet` backend and fail; use the Go commands above.
 - **No refresh token / logout** — tokens simply expire after 24 hours.
-- **`/api/ai/planning/preview/{planId}` is not implemented** — `frontend/src/services/config.ts` declares it, but the backend only offers generate/accept/status.
-- **No frontend tests** — only the backend slices have automated tests.
+- **`/api/ai/planning/preview/{planId}` is not implemented** — `apps/mobile/src/services/config.ts` declares it, but the API only offers generate/accept/status.
+- **No mobile tests** — only the API has automated tests.
 - **No CI** — nothing runs `go test`, `go vet` or `gofmt` automatically.
 
 ## License
