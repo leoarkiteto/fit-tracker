@@ -23,7 +23,7 @@ Fitness activity hub: workout tracking, bioimpedance, water intake, AI-powered p
 | `apps/mobile/src/theme/` | Colors, spacing, typography |
 | `apps/mobile/src/utils/` | Utilities (`generateId.ts` — temp client-side IDs) |
 | `apps/api/cmd/api/` | Composition root: database, token signer, per-slice routers [main.go](apps/api/cmd/api/main.go:1) |
-| `apps/api/internal/<slice>/` | Vertical slices: `user`, `profile`, `workout`, `completedworkout`, `bioimpedance`, `water`, `aiplanning` |
+| `apps/api/internal/<slice>/` | Vertical slices: `user`, `profile`, `workout`, `completedworkout`, `loadprogression`, `bioimpedance`, `water`, `aiplanning` |
 | `apps/api/pkg/{apperror,auth,database,httpx}/` | Shared backend infrastructure |
 | `packages/` | Shared workspace packages (empty for now) |
 
