@@ -37,10 +37,6 @@ packages/
 *.key
 *.mobileprovision
 
-# Generated native folders (in frontend)
-frontend/ios
-frontend/android
-
 # Debug
 npm-debug.*
 yarn-debug.*
