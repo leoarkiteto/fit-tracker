@@ -4,6 +4,13 @@
 
 import { Platform } from "react-native";
 
+// Expo substitui `process.env.EXPO_PUBLIC_*` em tempo de build; o tsconfig do
+// projeto não inclui os tipos do Node, então declaramos só o que usamos.
+declare const process: { env: Record<string, string | undefined> };
+
+// Porta da API em desenvolvimento; deve ser a mesma do API_PORT do backend
+const DEV_API_PORT = process.env.EXPO_PUBLIC_API_PORT || "5000";
+
 // Em iOS Simulator, localhost funciona
 // Em Android Emulator, use 10.0.2.2 para acessar localhost da máquina host
 // Em dispositivo físico, use o IP da máquina na rede local
@@ -12,20 +19,16 @@ const getBaseUrl = () => {
     // Desenvolvimento
     if (Platform.OS === "android") {
       // Android Emulator: 10.0.2.2 aponta para localhost da máquina host
-      return "http://10.0.2.2:5000";
+      return `http://10.0.2.2:${DEV_API_PORT}`;
     }
     // iOS Simulator ou dispositivo: use localhost ou IP da máquina
-    return "http://localhost:5000";
+    return `http://localhost:${DEV_API_PORT}`;
   }
   // Produção - altere para sua URL de produção
   return "https://api.fittracker.com";
 };
 
 export const API_BASE_URL = getBaseUrl();
-
-// Expo substitui `process.env.EXPO_PUBLIC_*` em tempo de build; o tsconfig do
-// projeto não inclui os tipos do Node, então declaramos só o que usamos.
-declare const process: { env: Record<string, string | undefined> };
 
 // Login social: apenas client IDs públicos (nenhum segredo no app).
 // O client secret do GitHub fica somente no backend.

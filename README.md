@@ -93,11 +93,30 @@ export JWT_SECRET=my-secret          # required: the server refuses to start wit
 pnpm --filter @fit-tracker/api dev   # or: make -C apps/api run
 ```
 
-The API listens on `http://localhost:5000`; `GET /health` returns `200 OK`.
+The API listens on `http://localhost:5000` by default; `GET /health` returns `200 OK`.
 
 Instead of exporting `JWT_SECRET`, you can set it in `apps/api/.env`, a git-ignored file that you create yourself. Both commands above load it through `make run`; calling `go run ./cmd/api` directly does not.
 
 AI features are optional: without a running Ollama (`ollama serve`, model pulled with `ollama pull llama3.2`) the rest of the API works and `GET /api/ai/planning/status` reports the backend as unreachable.
+
+#### Changing the port
+
+On macOS, the AirPlay Receiver uses port 5000, so the API exits with `address already in use`. Either turn the AirPlay Receiver off or choose another port with these two variables:
+
+| Variable | Read by | Effect |
+|----------|---------|--------|
+| `API_PORT` | API | Port the API listens on, from 1 to 65535. The API refuses to start with an invalid value. |
+| `EXPO_PUBLIC_API_PORT` | Mobile app | Port of the API URL the app uses in development. It does not change the production URL. |
+
+Both default to `5000` when unset or empty. They are independent, so set them to the same value:
+
+```bash
+export API_PORT=5050
+export EXPO_PUBLIC_API_PORT=5050
+pnpm dev
+```
+
+`API_PORT` can also go in `apps/api/.env`, like `JWT_SECRET`. `EXPO_PUBLIC_API_PORT` cannot, because the app does not read that file. Restart the dev servers after changing either variable.
 
 ### Mobile app (React Native)
 
@@ -117,7 +136,7 @@ pnpm --filter @fit-tracker/mobile android   # Android emulator
 
 To start the API and the mobile dev server together, run `pnpm dev`.
 
-The app targets `http://localhost:5000` (iOS simulator) and `http://10.0.2.2:5000` (Android emulator) in development — see `apps/mobile/src/services/config.ts`.
+The app targets `http://localhost:5000` (iOS simulator) and `http://10.0.2.2:5000` (Android emulator) in development — see `apps/mobile/src/services/config.ts`. Set `EXPO_PUBLIC_API_PORT` to use another port (see [Changing the port](#changing-the-port)).
 
 ## Tests
 

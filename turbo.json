@@ -5,6 +5,8 @@
       "cache": false,
       "persistent": true,
       "env": [
+        "API_PORT",
+        "EXPO_PUBLIC_API_PORT",
         "JWT_SECRET",
         "GOOGLE_CLIENT_IDS",
         "GITHUB_CLIENT_ID",

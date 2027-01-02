@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -48,6 +49,12 @@ func splitList(value string) []string {
 }
 
 func main() {
+	// Checked before anything else, so an invalid port has no side effects.
+	port, err := parsePort(os.Getenv("API_PORT"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	// 1. Infrastructure: the database and the token signer (JWT_SECRET is
 	// required for the server to start).
 	db := database.InitDB("fittracker.db")
@@ -138,8 +145,9 @@ func main() {
 	})
 
 	// 4. Start server
-	log.Println("Go Server starting on :5000...")
-	if err := http.ListenAndServe(":5000", httpx.CORS(mux)); err != nil {
+	addr := fmt.Sprintf(":%d", port)
+	log.Printf("Go Server starting on %s...", addr)
+	if err := http.ListenAndServe(addr, httpx.CORS(mux)); err != nil {
 		log.Fatal(err)
 	}
 }
